@@ -174,4 +174,8 @@ def _category(rel_parts: tuple[str, ...], uid: str, depth: int | None) -> str:
         return dirs[depth] if depth < len(dirs) else "unknown"
     cands = [d for d in dirs if d != uid and modality_of((d,)) is None
              and not re.fullmatch(r"(magicgarment|dataset|data|v\d+|magicgarment[_-]?v\d+)", d.lower())]
-    return cands[-1] if cands else "unknown"
+    if cands:
+        return cands[-1]
+    # MagicGarment names garments <type>_<number> (ls_coat_174, cheongsam_101): the type is the category
+    m = re.fullmatch(r"(.+?)[_-]\d+", uid)
+    return m.group(1) if m else "unknown"

@@ -89,6 +89,78 @@ def unzip(path: Path, dst: Path, pwd: bytes | None, members: list[str]):
             raise
 
 
+def check_password(path: Path, pwd: bytes | None) -> None:
+    """Decrypt the archive's smallest file in memory, so a wrong password stops us before anything is written."""
+    with zipfile.ZipFile(path) as zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        if not infos or not any(i.flag_bits & 1 for i in infos):
+            return
+        small = min(infos, key=lambda i: i.compress_size)
+        try:
+            if small.compress_type == 99:
+                import pyzipper
+
+                with pyzipper.AESZipFile(path) as az:
+                    az.setpassword(pwd or b"")
+                    az.read(small.filename)
+            else:
+                zf.read(small.filename, pwd=pwd or b"")
+        except (RuntimeError, zipfile.BadZipFile) as e:
+            raise SystemExit(f"{path.name}: wrong or missing password ({e})")
+
+
+def unzip_fast(path: Path, dst: Path, pwd: bytes | None, patterns: list[str], exclude: list[str], n_files: int):
+    """Info-ZIP's unzip (C, about 50x faster than Python on ZipCrypto). The password is typed into unzip's own
+    prompt through a pseudo-terminal, so it never appears on a command line or in a file."""
+    import os
+    import pty
+    import select
+    import signal
+
+    cmd = ["unzip", "-o", str(path), *patterns]
+    if exclude:
+        cmd += ["-x", *exclude]
+    cmd += ["-d", str(dst)]
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp(cmd[0], cmd)
+    buf, done, prompts, tail = b"", 0, 0, b""
+    while True:
+        try:
+            r, _, _ = select.select([fd], [], [], 60)
+            if not r:
+                continue
+            chunk = os.read(fd, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        buf += chunk
+        tail = (tail + chunk)[-4000:]
+        if b"password" in buf.lower() and buf.rstrip().endswith(b":"):
+            prompts += 1
+            if prompts > 1 or pwd is None:
+                os.kill(pid, signal.SIGTERM)
+                raise SystemExit(f"{path.name}: unzip rejected the password")
+            os.write(fd, pwd + b"\n")
+            buf = b""
+            continue
+        lines = buf.split(b"\n")
+        buf = lines[-1]
+        for ln in lines[:-1]:
+            if ln.strip().startswith((b"inflating:", b"extracting:")):
+                done += 1
+                if done % 2000 == 0:
+                    log(f"  {path.name}: {done}/{n_files} files")
+    _, status = os.waitpid(pid, 0)
+    code = os.waitstatus_to_exitcode(status)
+    if code not in (0, 1, 11):   # 1 = warnings, 11 = a pattern matched nothing
+        raise SystemExit(f"{path.name}: unzip failed (exit {code}):\n{tail.decode(errors='replace')[-1500:]}")
+    log(f"  {path.name}: {done} files written")
+    if done < n_files:
+        raise SystemExit(f"{path.name}: expected {n_files} files, unzip wrote {done}:\n{tail.decode(errors='replace')[-1500:]}")
+
+
 def un7z(path: Path, dst: Path, pwd: str | None):
     import py7zr
 
@@ -107,6 +179,40 @@ def untar(path: Path, dst: Path):
         t.extractall(dst)
 
 
+def _daemonize(logfile: Path) -> None:
+    """Carry on in the background (survives the ssh session ending), writing to logfile."""
+    import os
+
+    logfile.parent.mkdir(parents=True, exist_ok=True)
+    if os.fork() > 0:
+        print(f"unpacking in the background; watch {logfile}", flush=True)
+        os._exit(0)
+    os.setsid()
+    if os.fork() > 0:
+        os._exit(0)
+    out = os.open(str(logfile), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    nul = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nul, 0)
+    os.dup2(out, 1)
+    os.dup2(out, 2)
+    sys.stdout = os.fdopen(1, "w", buffering=1)
+    sys.stderr = os.fdopen(2, "w", buffering=1)
+
+
+def _lock(dst: Path) -> None:
+    import os
+
+    lock = dst / ".unpack.pid"
+    if lock.exists():
+        try:
+            other = int(lock.read_text().strip())
+            os.kill(other, 0)
+            raise SystemExit(f"an unpack is already running (process {other}); watch its log")
+        except (ValueError, ProcessLookupError, PermissionError):
+            pass
+    lock.write_text(f"{os.getpid()}\n")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("src", help="folder with the downloaded archives (searched recursively)")
@@ -115,6 +221,8 @@ def main(argv=None):
     ap.add_argument("--only", nargs="+", default=[], help="archive names to unpack, e.g. RGB Mesh (default: all)")
     ap.add_argument("--include", action="append", default=[], help="only zip members matching this glob (repeatable)")
     ap.add_argument("--exclude", action="append", default=[], help="skip zip members matching this glob (repeatable)")
+    ap.add_argument("--background", metavar="LOG", help="check the password, then carry on in the background")
+    ap.add_argument("--python-only", action="store_true", help="don't use the system unzip (slow)")
     args = ap.parse_args(argv)
     src, dst = Path(args.src), Path(args.dst)
     dst.mkdir(parents=True, exist_ok=True)
@@ -124,6 +232,8 @@ def main(argv=None):
         missing = set(args.only) - {_stem(a) for a in archives}
         if missing:
             raise SystemExit(f"not downloaded: {', '.join(sorted(missing))}")
+    archives = [a for a in archives if not (dst / _stem(a) / ".unpacked").exists()] + \
+               [a for a in archives if (dst / _stem(a) / ".unpacked").exists()]
     others = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.lower().endswith(ARCHIVE_SUFFIXES))
     if not archives:
         log(f"no .zip/.7z/.tar archives under {src}")
@@ -134,6 +244,20 @@ def main(argv=None):
         else:
             pwd = sys.stdin.readline().rstrip("\n")
         pwd = pwd or None
+    bpwd = pwd.encode() if pwd else None
+    plans = {}
+    for a in archives:
+        if a.name.lower().endswith(".zip") and not (dst / _stem(a) / ".unpacked").exists():
+            check_password(a, bpwd)
+            plans[a] = zip_plan(a, args.include, args.exclude)
+    need = sum(size for _, size in plans.values())
+    free = shutil.disk_usage(dst).free
+    log(f"password OK; {sum(len(m) for m, _ in plans.values())} files to unpack, {need / 2**30:.1f} GB; "
+        f"{free / 2**30:.0f} GB free")
+    if args.background:
+        _daemonize(Path(args.background))
+    _lock(dst)
+    fast = shutil.which("unzip") is not None and not args.python_only
     for a in archives:
         target = dst / _stem(a)
         if (target / ".unpacked").exists():
@@ -143,13 +267,24 @@ def main(argv=None):
         log(f"unpacking {a.name} ({a.stat().st_size / 2**30:.2f} GB) -> {target}")
         n = a.name.lower()
         if n.endswith(".zip"):
-            members, size = zip_plan(a, args.include, args.exclude)
+            members, size = plans[a]
             free = shutil.disk_usage(dst).free
             log(f"  {len(members)} files, {size / 2**30:.2f} GB unpacked; {free / 2**30:.0f} GB free")
             if size + 2 * 2**30 > free:
                 raise SystemExit(f"not enough space to unpack {a.name}: needs {size / 2**30:.1f} GB, "
                                  f"{free / 2**30:.1f} GB free. Nothing was deleted.")
-            unzip(a, target, pwd.encode() if pwd else None, members)
+            # a zip whose files all sit under one folder named like the zip goes straight into dst
+            out = dst if members and all(m.startswith(_stem(a) + "/") for m in members) else target
+            for m in members:
+                _safe_target(out, m)
+            if fast:
+                pats = [p for p in args.include if any(wanted(m, [p], []) for m in members)] if args.include else []
+                if args.include and not pats:
+                    log(f"  nothing in {a.name} matches the include patterns")
+                else:
+                    unzip_fast(a, out, bpwd, pats, args.exclude, len(members))
+            else:
+                unzip(a, out, bpwd, members)
         elif n.endswith(".7z"):
             un7z(a, target, pwd)
         else:
@@ -157,6 +292,8 @@ def main(argv=None):
         (target / ".unpacked").write_text("ok\n")
         if args.delete_archives:
             a.unlink()
+            log(f"  deleted {a.name}")
+    (dst / ".unpack.pid").unlink(missing_ok=True)
     rest = [p for p in others if p.suffix.lower() in (".rar", ".001", ".002", ".z01")]
     for p in rest:
         log(f"not unpacked automatically: {p.name}. Unpack by hand with: 7z x '{p}' -o'{dst / _stem(p)}' (7z asks for the password)")
@@ -164,8 +301,7 @@ def main(argv=None):
     if loose:
         log(f"{len(loose)} files under {src} are not archives and were left where they are. If they are the data "
             f"itself, set raw_root in configs/data.yaml to {src}")
-    log(f"done: unpacked {len(archives)} archives into {dst}")
-
+    log(f"unpack finished: {len(archives)} archives in {dst}")
 
 if __name__ == "__main__":
     main()

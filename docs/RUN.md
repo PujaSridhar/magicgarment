@@ -42,6 +42,24 @@ python3 scripts/rutgers.py inspect
 10. Lists what is inside each zip (no password needed, nothing unpacked). **Send me this output.** From it I pick
     the files to unpack, so the meshes and views fit on the disk, and give you the unpack command.
 
+## Batch 1b: unpack
+
+```
+git pull
+python3 scripts/rutgers.py push
+python3 scripts/rutgers.py unpack --delete-archives --include '*.obj' --include 'RGB/*' --include 'Mask/*' --include 'cameras/*'
+python3 scripts/rutgers.py tail logs/unpack.log
+python3 scripts/rutgers.py inspect
+```
+
+1. Gets the faster unpacker.
+2. Copies it to the cluster.
+3. Asks for the extraction password here, checks it on the cluster before writing anything, then unpacks in the
+   background: the meshes (.obj only, no textures), the photos, the masks and the cameras, about 146 GB, deleting
+   each zip once it is unpacked. Your Mac can sleep after this step.
+4. Repeat until the log ends with `unpack finished`.
+5. Counts garments, types, views and masks. **Send me this output.**
+
 ## Batch 2: prepare, encode, zero-shot baseline
 
 ```

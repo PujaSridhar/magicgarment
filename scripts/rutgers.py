@@ -251,8 +251,10 @@ def cmd_unpack(c: Cluster, args) -> None:
         extra += " --only " + " ".join(shlex.quote(o) for o in args.only)
     extra += "".join(f" --include {shlex.quote(g)}" for g in args.include)
     extra += "".join(f" --exclude {shlex.quote(g)}" for g in args.exclude)
-    c.remote(c.in_repo(f'source slurm/env.sh && "$VENV/bin/python" -m mg.unpack data/download data/raw{extra}'),
+    c.remote(c.in_repo(f'mkdir -p logs && source slurm/env.sh && "$VENV/bin/python" -m mg.unpack data/download '
+                       f'data/raw{extra} --background logs/unpack.log'),
              stdin=pwd + "\n")
+    print("Watch it with:  python3 scripts/rutgers.py tail logs/unpack.log   (done when it says `unpack finished`)")
 
 
 def cmd_inspect(c: Cluster, args) -> None:
