@@ -1,0 +1,12 @@
+# The real run. Resubmitting the same job continues from runs/lora_main/ckpt_last.pt.
+run_name: lora_main
+lora: {rank: 64, alpha: 64, targets: attn+mlp}
+batch_per_gpu: 2
+grad_accum: 2          # effective batch 16
+lr: 1.0e-4
+warmup_steps: 200
+max_steps: 8000
+val_every: 500
+save_every: 250
+val_garments: 152      # the whole val split
+t_sampling: uniform

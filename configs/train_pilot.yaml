@@ -1,0 +1,11 @@
+# Short run to check memory, speed and that val loss moves, before the long run. About an hour on 4 A100s.
+run_name: lora_pilot
+lora: {rank: 32, alpha: 32, targets: attn}
+batch_per_gpu: 2
+grad_accum: 2          # effective batch 2 x 2 x 4 GPUs = 16
+lr: 1.0e-4
+warmup_steps: 50
+max_steps: 600
+val_every: 100
+save_every: 100
+val_garments: 64

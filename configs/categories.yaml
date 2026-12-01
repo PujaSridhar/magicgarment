@@ -1,0 +1,8 @@
+# Which Silhouette "kind" each MagicGarment type is measured as. Types not listed here are guessed from their
+# name (mg/shape_profile.py: DEFAULT_KIND_RULES); inspect_data and prepare print what each type became.
+# kinds: top, outer, bottom, dress, jumpsuit
+kinds: {}
+#  example once the type names are known:
+#  kinds:
+#    Pleated_Skirt: bottom
+#    Shirt_Dress: dress

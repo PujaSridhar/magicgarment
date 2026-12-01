@@ -1,0 +1,27 @@
+# torch comes first from PyTorch's index for the cluster's CUDA driver (slurm/setup.sh env does this).
+# Hunyuan3D-2.1's own requirements pin old versions that don't install on Python 3.12, so this is the set its
+# shape model actually imports, unpinned.
+diffusers
+transformers
+accelerate
+peft
+omegaconf
+einops
+safetensors
+huggingface_hub
+timm
+opencv-python-headless
+pillow
+numpy
+scipy
+scikit-image
+trimesh
+pymeshlab
+rtree
+pyyaml
+tqdm
+tensorboard
+gdown
+py7zr
+pyzipper
+pytest

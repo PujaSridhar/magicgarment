@@ -1,0 +1,17 @@
+# Where the data is and how to read it. Paths are relative to the repo folder on the cluster.
+raw_root: data/raw              # unpacked MagicGarment (mg.unpack writes here)
+prepared_root: data/prepared    # what mg.prepare writes
+categories_file: configs/categories.yaml
+
+# Filled in after `python -m mg.inspect_data` if its guesses are wrong (leave null to auto-detect):
+category_depth: null            # which folder level under raw_root is the garment type, e.g. 1
+mesh_glob: null                 # e.g. "*/*/mesh.obj" to pick the mesh files exactly
+up_axis: y                      # the meshes' up axis: y, z, -z, x or -y (inspect_data prints the extents)
+
+shell_grid: 256                 # grid for the thin closed shell the VAE is trained on (Hunyuan3D uses 256)
+max_views: 24                   # rendered views kept per garment
+test_view_index: 0              # which kept view is the single input image at test time (0 = first, usually front)
+
+val_frac: 0.1
+test_frac: 0.1
+split_seed: 0

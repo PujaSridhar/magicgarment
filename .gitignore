@@ -1,0 +1,20 @@
+# The dataset and anything made from it never leave the cluster (MagicGarment licence: no redistribution)
+data/
+results/*/meshes/
+# models, runs and logs are big or private
+models/
+third_party/
+runs/
+slurm-logs/
+logs/
+# your own photos stay local
+photos/
+my_photos/
+*.jpg
+*.jpeg
+*.heic
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+venv/
