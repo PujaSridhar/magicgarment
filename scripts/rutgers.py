@@ -229,8 +229,14 @@ def cmd_weights(c: Cluster, args) -> None:
 
 def cmd_data(c: Cluster, args) -> None:
     parts = " ".join(shlex.quote(p) for p in args.parts)
-    c.show(c.in_repo(f'mkdir -p logs && nohup bash slurm/setup.sh data {parts} > logs/data-download.log 2>&1 < /dev/null & '
-                     'echo "download started on $(hostname) in the background"'))
+    # Only the nohup command goes to the background, with every stream pointed at the log, so ssh returns at once.
+    # A download that is already running is left alone (its log isn't touched). The [s]/[g] brackets and the quoted
+    # "data" keep pgrep from matching this command line itself.
+    c.show(c.in_repo(
+        'if pgrep -u "$(id -un)" -f "[s]etup.sh data|[g]down.*data/download" >/dev/null; then '
+        'echo "a download is already running on $(hostname); watch it with tail"; '
+        f'else mkdir -p logs; nohup bash slurm/setup.sh "data" {parts} > logs/data-download.log 2>&1 < /dev/null & '
+        'echo "download started on $(hostname) in the background"; fi'))
     print("Watch it with:  python3 scripts/rutgers.py tail logs/data-download.log")
 
 
