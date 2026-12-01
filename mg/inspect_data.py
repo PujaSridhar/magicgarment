@@ -43,17 +43,57 @@ def tree(root: Path, depth: int = 3, width: int = 6) -> list[str]:
     return lines
 
 
+def archive_report(src: Path, sample: int = 6) -> list[str]:
+    """What is inside each downloaded zip, read from its directory (no password needed, nothing extracted)."""
+    import zipfile
+
+    lines = []
+    for z in sorted(src.glob("*.zip")):
+        try:
+            zf = zipfile.ZipFile(z)
+        except (zipfile.BadZipFile, OSError) as e:
+            lines.append(f"{z.name}: not readable yet ({e}); still downloading or broken")
+            continue
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        total = sum(i.file_size for i in infos)
+        enc = sorted({"AES" if i.compress_type == 99 else "zipcrypto" for i in infos if i.flag_bits & 1})
+        lines.append(f"{z.name}: {z.stat().st_size / 2**30:.2f} GB zipped, {total / 2**30:.2f} GB unpacked, "
+                     f"{len(infos)} files, encryption: {', '.join(enc) or 'none'}")
+        by_ext: dict[str, list[int]] = {}
+        for i in infos:
+            e = Path(i.filename).suffix.lower() or "(none)"
+            by_ext.setdefault(e, [0, 0])
+            by_ext[e][0] += 1
+            by_ext[e][1] += i.file_size
+        for e, (n, b) in sorted(by_ext.items(), key=lambda kv: -kv[1][1])[:8]:
+            lines.append(f"    {e:8s} {n:7d} files {b / 2**30:7.2f} GB")
+        tops = Counter(i.filename.split("/")[0] for i in infos)
+        lines.append(f"    top level: {len(tops)} entries, e.g. {', '.join(list(tops)[:5])}")
+        depth = Counter(i.filename.count("/") for i in infos)
+        lines.append(f"    path depth: {dict(sorted(depth.items()))}")
+        step = max(1, len(infos) // sample)
+        for i in infos[::step][:sample]:
+            lines.append(f"    e.g. {i.filename}  ({i.file_size / 2**20:.1f} MB)")
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--root", default=None, help="unpacked dataset folder (default: raw_root in the config)")
     ap.add_argument("--meshes", type=int, default=8, help="how many meshes to open for extents and face counts")
     ap.add_argument("--out", default="results/inspect.json")
+    ap.add_argument("--archives", default="data/download", help="also list the zips waiting here")
     args = ap.parse_args(argv)
     cfg = load_yaml(args.config) if Path(args.config).exists() else {}
     root = Path(args.root or cfg.get("raw_root", "data/raw"))
-    if not root.exists():
-        raise SystemExit(f"{root} does not exist; unpack the dataset there first (see README step 4)")
+    src = Path(args.archives)
+    if src.is_dir() and any(src.glob("*.zip")):
+        print(f"== archives in {src} ==")
+        print("\n".join(archive_report(src)))
+    if not root.exists() or not any(p for p in root.iterdir() if not p.name.startswith(".")):
+        print(f"\n{root} is empty: nothing unpacked yet.")
+        return
 
     print(f"== folder tree of {root} (3 levels) ==")
     print("\n".join(tree(root)))

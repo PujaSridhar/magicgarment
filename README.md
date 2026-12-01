@@ -12,7 +12,7 @@ error a lot. The paper's code and weights aren't released, so this is our own im
 
 | step | code | where it runs |
 |---|---|---|
-| download, unpack (password from stdin) | `slurm/setup.sh data`, `mg/unpack.py` | login node |
+| download the four zips training uses, unpack only the files needed (password from stdin) | `slurm/setup.sh data`, `mg/unpack.py` | login node |
 | check the file layout | `mg/inspect_data.py`, `mg/layout.py` | login node |
 | meshes → thin closed shells, surface samples, ground-truth points, cut-out views, shape measures, split | `mg/prepare.py`, `mg/geometry.py`, `mg/shape_profile.py` | CPU array job |
 | shells → Hunyuan3D VAE latents (8 draws each) + the VAE's own error ceiling | `mg/encode_latents.py` | 1 GPU |

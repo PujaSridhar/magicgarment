@@ -9,7 +9,7 @@ connection. Run from the repo folder:
     python3 scripts/rutgers.py push                 # copy the code (never the data) to /common/users/$USER/magicgarment
     python3 scripts/rutgers.py setup env            # venv + Hunyuan3D-2.1 code on the login node, ~10 min
     python3 scripts/rutgers.py weights              # Hunyuan3D-2.1 shape model + DINOv2 into the cluster cache
-    python3 scripts/rutgers.py data                 # MagicGarment from its Google Drive folder, in the background
+    python3 scripts/rutgers.py data                 # the MagicGarment zips training needs (~49 GB), in the background
     python3 scripts/rutgers.py unpack               # asks for the extraction password here, unpacks on the cluster
     python3 scripts/rutgers.py inspect              # what the data looks like; check before preparing
     python3 scripts/rutgers.py submit prepare       # then encode, zeroshot, pilot, main
@@ -228,8 +228,9 @@ def cmd_weights(c: Cluster, args) -> None:
 
 
 def cmd_data(c: Cluster, args) -> None:
-    c.remote(c.in_repo('mkdir -p logs && nohup bash slurm/setup.sh data > logs/data-download.log 2>&1 < /dev/null & '
-                       'echo "download started on $(hostname) in the background"'))
+    parts = " ".join(shlex.quote(p) for p in args.parts)
+    c.show(c.in_repo(f'mkdir -p logs && nohup bash slurm/setup.sh data {parts} > logs/data-download.log 2>&1 < /dev/null & '
+                     'echo "download started on $(hostname) in the background"'))
     print("Watch it with:  python3 scripts/rutgers.py tail logs/data-download.log")
 
 
@@ -240,6 +241,10 @@ def cmd_tail(c: Cluster, args) -> None:
 def cmd_unpack(c: Cluster, args) -> None:
     pwd = "" if c.dry_run else getpass.getpass("MagicGarment extraction password (input hidden): ")
     extra = " --delete-archives" if args.delete_archives else ""
+    if args.only:
+        extra += " --only " + " ".join(shlex.quote(o) for o in args.only)
+    extra += "".join(f" --include {shlex.quote(g)}" for g in args.include)
+    extra += "".join(f" --exclude {shlex.quote(g)}" for g in args.exclude)
     c.remote(c.in_repo(f'source slurm/env.sh && "$VENV/bin/python" -m mg.unpack data/download data/raw{extra}'),
              stdin=pwd + "\n")
 
@@ -388,15 +393,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("what", choices=["env", "check"])
     p.set_defaults(fn=cmd_setup)
     sub.add_parser("weights", help="Hunyuan3D-2.1 shape model + DINOv2 into the cluster cache").set_defaults(fn=cmd_weights)
-    sub.add_parser("data", help="download MagicGarment on the cluster (background)").set_defaults(fn=cmd_data)
+    p = sub.add_parser("data", help="download the MagicGarment zips training needs, on the cluster (background)")
+    p.add_argument("parts", nargs="*", help="default: cameras Mask RGB Mesh (about 49 GB)")
+    p.set_defaults(fn=cmd_data)
     p = sub.add_parser("tail", help="show the end of a file in the repo on the cluster")
     p.add_argument("file")
     p.add_argument("-n", "--lines", type=int, default=30)
     p.set_defaults(fn=cmd_tail)
     p = sub.add_parser("unpack", help="unpack data/download into data/raw (asks for the password here)")
     p.add_argument("--delete-archives", action="store_true", help="delete each archive once unpacked (saves space)")
+    p.add_argument("--only", nargs="+", default=[], help="archives to unpack, e.g. RGB Mask")
+    p.add_argument("--include", action="append", default=[], help="only members matching this glob")
+    p.add_argument("--exclude", action="append", default=[], help="skip members matching this glob")
     p.set_defaults(fn=cmd_unpack)
-    p = sub.add_parser("inspect", help="print what the unpacked data looks like")
+    p = sub.add_parser("inspect", help="what is in the downloaded zips and the unpacked data")
     p.add_argument("--meshes", type=int, default=8)
     p.set_defaults(fn=cmd_inspect)
     sub.add_parser("gpus", help="nodes and GPU type names").set_defaults(fn=cmd_gpus)

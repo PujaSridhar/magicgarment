@@ -22,23 +22,25 @@ python3 scripts/rutgers.py connect
 python3 scripts/rutgers.py push
 python3 scripts/rutgers.py setup env
 python3 scripts/rutgers.py weights
+python3 scripts/rutgers.py check
 python3 scripts/rutgers.py data
 python3 scripts/rutgers.py tail logs/data-download.log
-python3 scripts/rutgers.py unpack --delete-archives
 python3 scripts/rutgers.py inspect
 ```
 
-1. Unpacks the code (adjust the path if the download went somewhere else).
+1. Unpacks the code (adjust the path if the download went somewhere else), or `git clone` the repo.
 2. Tells the script your NetID. Put this line in `~/.zshrc` to skip it next time.
 3. Logs in: password and Duo, once.
 4. Copies the code to `/common/users/YOUR_NETID/magicgarment` (never `data/`, `photos/`, results or models).
 5. Builds the Python environment on the login node and checks the GPU build of torch (about 10 minutes).
 6. Downloads the Hunyuan3D-2.1 shape model and DINOv2 into the cluster cache (several GB).
-7. Starts the MagicGarment download from Google Drive in the background.
-8. Shows how the download is going. Repeat until the log ends with `download finished`.
-   If it stops with a Google Drive quota error instead, wait an hour and run step 7 again; it resumes.
-9. Asks for the extraction password here, unpacks on the cluster, deletes each archive once unpacked.
-10. Prints the folder layout, file types and a few meshes and views. **Send me this output.**
+7. Shows what is in place and how much disk space is free there.
+8. Starts the download in the background. The dataset's Drive folder holds about 188 GB; this fetches only the four
+   zips training uses (cameras, masks, RGB views, meshes: about 49 GB) and stops early if space runs short.
+9. Shows how the download is going. Repeat until the log ends with `download finished`. If it stops with a Google
+   Drive quota error, wait an hour and run step 8 again; it resumes where it stopped.
+10. Lists what is inside each zip (no password needed, nothing unpacked). **Send me this output.** From it I pick
+    the files to unpack, so the meshes and views fit on the disk, and give you the unpack command.
 
 ## Batch 2: prepare, encode, zero-shot baseline
 

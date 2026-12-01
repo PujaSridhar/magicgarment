@@ -2,6 +2,7 @@
 
     python -m mg.unpack data/download data/raw          # asks for the password (input hidden)
     python -m mg.unpack data/download data/raw --delete-archives
+    python -m mg.unpack data/download data/raw --only Mesh --include '*.obj'      # just some members
 
 Handles .zip (including AES-encrypted, via pyzipper), .7z (py7zr) and .tar/.tar.gz. Each archive goes into its
 own folder under data/raw named after it. Members that would land outside that folder are refused. Anything
@@ -11,7 +12,9 @@ else (for example .rar) is listed with the command to unpack it by hand; 7z then
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import getpass
+import shutil
 import sys
 import tarfile
 import zipfile
@@ -37,30 +40,53 @@ def _stem(p: Path) -> str:
     return p.stem
 
 
-def unzip(path: Path, dst: Path, pwd: bytes | None):
+def wanted(name: str, include: list[str], exclude: list[str]) -> bool:
+    """Glob patterns match the member's full path or its file name, e.g. '*.obj' or '*/view_00*'."""
+    base = name.rsplit("/", 1)[-1]
+    hit = lambda pats: any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(base, p) for p in pats)
+    return (not include or hit(include)) and not hit(exclude)
+
+
+def zip_plan(path: Path, include: list[str], exclude: list[str]):
+    with zipfile.ZipFile(path) as zf:
+        infos = [i for i in zf.infolist() if not i.is_dir() and wanted(i.filename, include, exclude)]
+    return [i.filename for i in infos], sum(i.file_size for i in infos)
+
+
+def _extract(zf, members: list[str], dst: Path, label: str):
+    for k, n in enumerate(members, 1):
+        _safe_target(dst, n)
+        zf.extract(n, dst)
+        if k % 2000 == 0 or k == len(members):
+            log(f"  {label}: {k}/{len(members)} files")
+
+
+def unzip(path: Path, dst: Path, pwd: bytes | None, members: list[str]):
+    for n in members:
+        _safe_target(dst, n)
     try:
-        zf = zipfile.ZipFile(path)
-        names = zf.namelist()
-        for n in names:
-            _safe_target(dst, n)
-        zf.extractall(dst, pwd=pwd)
+        with zipfile.ZipFile(path) as zf:
+            if pwd:
+                zf.setpassword(pwd)
+            _extract(zf, members, dst, path.name)
         return
     except NotImplementedError:
         pass   # AES encryption: needs pyzipper
     except RuntimeError as e:
-        if "password" in str(e).lower() and pwd is None:
-            raise
-        if "Bad password" in str(e):
-            raise SystemExit(f"{path.name}: wrong password")
+        if "Bad password" in str(e) or ("password" in str(e).lower() and pwd is None):
+            raise SystemExit(f"{path.name}: wrong or missing password")
         raise
     import pyzipper
 
     with pyzipper.AESZipFile(path) as zf:
         if pwd:
             zf.setpassword(pwd)
-        for n in zf.namelist():
-            _safe_target(dst, n)
-        zf.extractall(dst)
+        try:
+            _extract(zf, members, dst, path.name)
+        except RuntimeError as e:
+            if "password" in str(e).lower():
+                raise SystemExit(f"{path.name}: wrong or missing password")
+            raise
 
 
 def un7z(path: Path, dst: Path, pwd: str | None):
@@ -86,10 +112,18 @@ def main(argv=None):
     ap.add_argument("src", help="folder with the downloaded archives (searched recursively)")
     ap.add_argument("dst", help="where to unpack, e.g. data/raw")
     ap.add_argument("--delete-archives", action="store_true", help="delete each archive once it unpacked")
+    ap.add_argument("--only", nargs="+", default=[], help="archive names to unpack, e.g. RGB Mesh (default: all)")
+    ap.add_argument("--include", action="append", default=[], help="only zip members matching this glob (repeatable)")
+    ap.add_argument("--exclude", action="append", default=[], help="skip zip members matching this glob (repeatable)")
     args = ap.parse_args(argv)
     src, dst = Path(args.src), Path(args.dst)
     dst.mkdir(parents=True, exist_ok=True)
     archives = sorted(p for p in src.rglob("*") if p.is_file() and p.name.lower().endswith(ARCHIVE_SUFFIXES))
+    if args.only:
+        archives = [a for a in archives if _stem(a) in args.only]
+        missing = set(args.only) - {_stem(a) for a in archives}
+        if missing:
+            raise SystemExit(f"not downloaded: {', '.join(sorted(missing))}")
     others = sorted(p for p in src.rglob("*") if p.is_file() and not p.name.lower().endswith(ARCHIVE_SUFFIXES))
     if not archives:
         log(f"no .zip/.7z/.tar archives under {src}")
@@ -109,7 +143,13 @@ def main(argv=None):
         log(f"unpacking {a.name} ({a.stat().st_size / 2**30:.2f} GB) -> {target}")
         n = a.name.lower()
         if n.endswith(".zip"):
-            unzip(a, target, pwd.encode() if pwd else None)
+            members, size = zip_plan(a, args.include, args.exclude)
+            free = shutil.disk_usage(dst).free
+            log(f"  {len(members)} files, {size / 2**30:.2f} GB unpacked; {free / 2**30:.0f} GB free")
+            if size + 2 * 2**30 > free:
+                raise SystemExit(f"not enough space to unpack {a.name}: needs {size / 2**30:.1f} GB, "
+                                 f"{free / 2**30:.1f} GB free. Nothing was deleted.")
+            unzip(a, target, pwd.encode() if pwd else None, members)
         elif n.endswith(".7z"):
             un7z(a, target, pwd)
         else:

@@ -2,7 +2,7 @@
 # Run on a Rutgers login node (iLab), never inside a job. scripts/rutgers.py calls these for you.
 #   bash slurm/setup.sh env        venv + Hunyuan3D-2.1 code (about 10 minutes, about 8 GB)
 #   bash slurm/setup.sh weights    Hunyuan3D-2.1 shape model + DINOv2-large into the caches (about 9 GB)
-#   bash slurm/setup.sh data       MagicGarment from its Google Drive folder into data/download
+#   bash slurm/setup.sh data [PART..]  the MagicGarment zips training needs (cameras Mask RGB Mesh) into data/download
 #   bash slurm/setup.sh check      what is in place
 # Jobs then run offline from these caches.
 set -euo pipefail
@@ -10,7 +10,19 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/env.sh"
 cd "$MG_REPO"
 
-DRIVE_FOLDER="https://drive.google.com/drive/folders/12K_FOzHUP2SqwtNKv4YZOq6soyPxqBnT"   # from the dataset's README
+# MagicGarment V1's Google Drive folder holds 13 zips, about 188 GB in all. Training needs four of them (about 49 GB);
+# the rest (depth, normals, point clouds, sketches, contours, text) are left on Drive. File ids of the dataset's folder:
+declare -A DRIVE_ID=(
+  [cameras]=1GjCBzjD2K_Nv650eNWr585nOFMZYcDpl       # 41 KB
+  [Mask]=1t3YRkRS5xCoJGVjQuhZJryLZuUhl0lhF          # 0.16 GB
+  [RGB]=1NukXZ1JfxkOjIWaLhcnmwxSb1AmeHBBN           # 23.9 GB
+  [Mesh]=1sHFTPVkRQALLHabuGBBdVbYs2-Dt8_ur          # 25.3 GB
+  [Text]=1vVfFpJx7rLIx-Al8OPLUIQNfQTDa0U8m          # 12 MB, optional
+)
+declare -A DRIVE_GB=([cameras]=0 [Mask]=1 [RGB]=24 [Mesh]=26 [Text]=0)
+DEFAULT_PARTS="cameras Mask RGB Mesh"
+
+free_gb() { df -P -BG "$1" | awk 'NR==2 {gsub("G","",$4); print $4}'; }
 
 driver_cuda() {
   local v
@@ -73,14 +85,32 @@ print("DINOv2-large in", p)
 PY
     ;;
   data)
+    shift
+    parts="${*:-$DEFAULT_PARTS}"
     mkdir -p data/download
-    # gdown lists the folder and fetches every file; files already downloaded are skipped when run again.
-    "$VENV/bin/gdown" --folder "$DRIVE_FOLDER" -O data/download --remaining-ok --continue
+    if pgrep -u "$(id -un)" -f "gdown.*data/download" >/dev/null; then
+      echo "a download is already running; watch logs/data-download.log"; exit 1
+    fi
+    for part in $parts; do
+      id="${DRIVE_ID[$part]:-}"
+      [ -n "$id" ] || { echo "unknown part $part (known: ${!DRIVE_ID[*]})"; exit 2; }
+      out="data/download/$part.zip"
+      if [ -f "data/raw/$part/.unpacked" ]; then echo "$part: already unpacked, skipping"; continue; fi
+      need=$(( ${DRIVE_GB[$part]} + 5 )); have=$(free_gb data/download)
+      if [ -f "$out" ]; then need=$(( need - $(du -BG "$out" | cut -f1 | tr -d G) )); fi
+      if [ "$have" -lt "$need" ]; then
+        echo "not enough space for $part: needs about ${need} GB more, ${have} GB free on $(df -P data/download | awk 'NR==2 {print $6}')"; exit 1
+      fi
+      if [ "${DRIVE_GB[$part]}" -gt 0 ]; then echo "== $part (about ${DRIVE_GB[$part]} GB) =="; else echo "== $part =="; fi
+      # --continue resumes a partial file, so running this again after a failure picks up where it stopped
+      "$VENV/bin/gdown" --continue -O "$out" "$id"
+    done
     du -sh data/download
     echo "download finished"
     ;;
   check)
     echo "root:     $MG_ROOT"
+    echo "space:    $(free_gb "$MG_ROOT") GB free on $(df -P "$MG_ROOT" | awk 'NR==2 {print $6}'); this project uses $(du -sh "$MG_ROOT" 2>/dev/null | cut -f1)"
     [ -d "$MG_HY3D_REPO/.git" ] && echo "hunyuan:  $(git -C "$MG_HY3D_REPO" rev-parse --short HEAD)" || echo "hunyuan:  MISSING (setup.sh env)"
     [ -x "$VENV/bin/python" ] && echo "venv:     $VENV" || echo "venv:     MISSING (setup.sh env)"
     for s in hunyuan3d-dit-v2-1 hunyuan3d-vae-v2-1; do
