@@ -6,12 +6,11 @@
 #SBATCH --job-name=mg-prepare
 #SBATCH --output=slurm-logs/%x-%A_%a.out
 #SBATCH --mem=32g
-#SBATCH --cpus-per-task=4
 source slurm/job_common.sh
 # CPU jobs can land on the login machine (ilab1), where every process counts against your limit there:
 # a few worker processes per task, one thread each
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
-WORKERS="${SLURM_CPUS_PER_TASK:-4}"
+WORKERS=4   # iLab rejects --cpus-per-task, so the job sets its own worker count
 LIMIT="${LIMIT:-}"
 if [ "${SPLITS_ONLY:-0}" = "1" ]; then
   python -m mg.prepare --config configs/data.yaml --splits-only ${LIMIT:+--limit $LIMIT}
