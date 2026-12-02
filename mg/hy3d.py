@@ -6,6 +6,8 @@ as a library; none of its files are edited. Three small things are worked around
     torch/CUDA; fps_torch() below does the same job in plain torch and is patched in when torch_cluster is missing;
   * its image encoder only does the 10% "drop the image" trick (needed for classifier-free guidance) when
     disable_drop is False, which its own trainer never sets; train.py drops images itself;
+  * the released image-encoder weights use the old Hugging Face DINOv2 names (attention.attention.query, ...),
+    and newer transformers renamed those layers (attention.q_proj, ...); _dinov2_names() renames the keys on load;
   * weights come from $HY3DGEN_MODELS/tencent/Hunyuan3D-2.1/<subfolder>/ (downloaded once by scripts/rutgers.py
     download) and facebook/dinov2-large from the Hugging Face cache, so jobs run offline.
 """
@@ -87,13 +89,66 @@ def _patch_fps():
     attention_blocks.fps = fps_torch
 
 
+# old DINOv2 parameter names in Hunyuan's checkpoint -> the names newer transformers versions use
+_DINOV2_RENAMES = (
+    (".attention.attention.query.", ".attention.q_proj."),
+    (".attention.attention.key.", ".attention.k_proj."),
+    (".attention.attention.value.", ".attention.v_proj."),
+    (".attention.output.dense.", ".attention.o_proj."),
+)
+
+
+def rename_state_dict(sd, own_keys):
+    """Rename checkpoint keys the model doesn't have to the new DINOv2 names, where the model has those.
+    Keys the model already has are left alone, so this does nothing with an older transformers."""
+    from collections import OrderedDict
+
+    own = set(own_keys)
+    out, n = OrderedDict(), 0
+    for k, v in sd.items():
+        if k not in own:
+            for old, new in _DINOV2_RENAMES:
+                if old in k and k.replace(old, new) in own:
+                    k, n = k.replace(old, new), n + 1
+                    break
+        out[k] = v
+    if not n:
+        return sd, 0
+    meta = getattr(sd, "_metadata", None)
+    if meta is not None:
+        out._metadata = meta
+    return out, n
+
+
+class _dinov2_names:
+    """While active, every Module.load_state_dict renames old DINOv2 keys first (Hunyuan loads its image
+    encoder with a plain load_state_dict inside from_pretrained, so this is where the names can be fixed)."""
+
+    def __enter__(self):
+        self._orig = orig = torch.nn.Module.load_state_dict
+
+        def load_state_dict(module, state_dict, *args, **kwargs):
+            state_dict, n = rename_state_dict(state_dict, module.state_dict().keys())
+            if n:
+                log(f"renamed {n} DINOv2 weights to this transformers version's names")
+            return orig(module, state_dict, *args, **kwargs)
+
+        torch.nn.Module.load_state_dict = load_state_dict
+        return self
+
+    def __exit__(self, *exc):
+        torch.nn.Module.load_state_dict = self._orig
+        return False
+
+
 def load_pipeline(device="cuda", dtype=torch.bfloat16):
     """The released single-image shape pipeline: DiT + VAE decoder + DINOv2 encoder + Euler flow sampler."""
     setup_path()
     from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
 
-    pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
-        HF_REPO, device=device, dtype=dtype, use_safetensors=False, variant="fp16", subfolder=DIT_SUBFOLDER)
+    with _dinov2_names():
+        pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
+            HF_REPO, device=device, dtype=dtype, use_safetensors=False, variant="fp16", subfolder=DIT_SUBFOLDER)
     return pipe
 
 
