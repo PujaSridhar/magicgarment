@@ -32,7 +32,7 @@ KINDS = ("top", "outer", "bottom", "dress", "jumpsuit")
 # Category name -> kind. First match wins; matched against the lower-cased category name.
 # configs/categories.yaml can override this per category.
 DEFAULT_KIND_RULES: list[tuple[str, str]] = [
-    (r"jumpsuit|romper|overall|playsuit|bodysuit", "jumpsuit"),
+    (r"jumpsuit|romper|overall|playsuit|bodysuit|piece_set", "jumpsuit"),  # a two- or three-piece set: top and bottom
     (r"dress|gown|robe|qipao|cheongsam|hanfu", "dress"),
     (r"skirt|pant|trouser|short|jean|legging|culotte|bottom", "bottom"),
     (r"coat|jacket|blazer|parka|cardigan|outer|vest|waistcoat|cape|poncho|hood", "outer"),

@@ -177,5 +177,6 @@ def _category(rel_parts: tuple[str, ...], uid: str, depth: int | None) -> str:
     if cands:
         return cands[-1]
     # MagicGarment names garments <type>_<number> (ls_coat_174, cheongsam_101): the type is the category
-    m = re.fullmatch(r"(.+?)[_-]\d+", uid)
+    # (a few carry a second number, ls_coat_052_1)
+    m = re.fullmatch(r"(.+?)(?:[_-]\d+)+", uid)
     return m.group(1) if m else "unknown"
