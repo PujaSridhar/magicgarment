@@ -168,9 +168,10 @@ def job_state(stdout: str | None) -> str:
 
 
 # -- commands ---------------------------------------------------------------------------------------------
-# iLab has one A100 node (4 GPUs, often busy) and several with 96 GB RTX PRO 6000 Blackwell cards, so default to those.
+# The partition everyone can use ("unlimited") has one A100 node (4 GPUs, usually busy); the 96 GB Blackwell cards sit
+# in lab partitions. rlab7's seven 48 GB A6000s are the best open choice for the 4-GPU jobs.
 # Override per command with --gpu (e.g. --gpu a100:4) or for every command with RUTGERS_GPU_TYPE=a100.
-GPU = os.environ.get("RUTGERS_GPU_TYPE", "6000_Blackwell")
+GPU = os.environ.get("RUTGERS_GPU_TYPE", "a6000")
 JOBS = {
     # name: (sbatch file, default -G value or None for CPU-only, extra sbatch args, env)
     "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15%4"], {}),  # at most 4 at once
