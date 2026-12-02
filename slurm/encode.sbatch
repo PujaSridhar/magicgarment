@@ -1,6 +1,6 @@
 #!/bin/bash -l
 # Garments -> Hunyuan3D VAE latents (8 draws each), one process per GPU; then the VAE ceiling on 40 test garments.
-#   sbatch -G 6000_Blackwell:1 slurm/encode.sbatch
+#   sbatch -G a4500:1 slurm/encode.sbatch
 #SBATCH --job-name=mg-encode
 #SBATCH --output=slurm-logs/%x-%j.out
 #SBATCH --mem=48g

@@ -174,7 +174,7 @@ GPU = os.environ.get("RUTGERS_GPU_TYPE", "6000_Blackwell")
 JOBS = {
     # name: (sbatch file, default -G value or None for CPU-only, extra sbatch args, env)
     "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15%4"], {}),  # at most 4 at once
-    "encode": ("slurm/encode.sbatch", f"{GPU}:1", [], {}),
+    "encode": ("slurm/encode.sbatch", "a4500:1", [], {}),   # small: fits a 20 GB card on the ilab machines
     "zeroshot": ("slurm/infer.sbatch", f"{GPU}:4", [], {"ADAPTER": "none", "NAME": "zeroshot"}),
     "pilot": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_pilot.yaml"}),
     "main": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_main.yaml"}),
@@ -266,7 +266,8 @@ def cmd_inspect(c: Cluster, args) -> None:
 
 
 def cmd_gpus(c: Cluster, args) -> None:
-    c.show('sinfo -o "%25N %10T %40f %30G" | sort -u')
+    c.show('sinfo -o "%18P %25N %10T %30G %10l" | sort -u; echo; '
+           'echo "partitions you can use:"; sacctmgr -nP show assoc user=$USER format=partition,qos 2>/dev/null | sort -u')
 
 
 def _sbatch(c: Cluster, sbatch_args: list[str], env: dict, file: str) -> int:
