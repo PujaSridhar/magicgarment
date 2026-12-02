@@ -200,7 +200,7 @@ def main(argv=None):
         i, n = (int(x) for x in args.shard.split("/"))
         tasks = tasks[i::n]
     if not args.splits_only:
-        workers = args.workers or max(1, n_cpus() - 1)
+        workers = args.workers or max(1, min(n_cpus() - 1, 4))
         log(f"processing {len(tasks)} garments with {workers} worker processes")
         errors = {}
         done = 0

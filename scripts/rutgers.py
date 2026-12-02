@@ -170,7 +170,7 @@ def job_state(stdout: str | None) -> str:
 # -- commands ---------------------------------------------------------------------------------------------
 JOBS = {
     # name: (sbatch file, default -G value or None for CPU-only, extra sbatch args, env)
-    "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15"], {}),
+    "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15%4"], {}),  # at most 4 at once
     "encode": ("slurm/encode.sbatch", "a100:1", [], {}),
     "zeroshot": ("slurm/infer.sbatch", "a100:4", [], {"ADAPTER": "none", "NAME": "zeroshot"}),
     "pilot": ("slurm/train.sbatch", "a100:4", [], {"CONFIG": "configs/train_pilot.yaml"}),
