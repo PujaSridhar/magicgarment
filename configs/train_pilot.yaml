@@ -1,4 +1,4 @@
-# Short run to check memory, speed and that val loss moves, before the long run. About an hour on 4 A100s.
+# Short run to check memory, speed and that val loss moves, before the long run. About an hour on 4 GPUs.
 run_name: lora_pilot
 lora: {rank: 32, alpha: 32, targets: attn}
 batch_per_gpu: 2

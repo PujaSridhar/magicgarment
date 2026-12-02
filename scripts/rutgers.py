@@ -168,14 +168,17 @@ def job_state(stdout: str | None) -> str:
 
 
 # -- commands ---------------------------------------------------------------------------------------------
+# iLab has one A100 node (4 GPUs, often busy) and several with 96 GB RTX PRO 6000 Blackwell cards, so default to those.
+# Override per command with --gpu (e.g. --gpu a100:4) or for every command with RUTGERS_GPU_TYPE=a100.
+GPU = os.environ.get("RUTGERS_GPU_TYPE", "6000_Blackwell")
 JOBS = {
     # name: (sbatch file, default -G value or None for CPU-only, extra sbatch args, env)
     "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15%4"], {}),  # at most 4 at once
-    "encode": ("slurm/encode.sbatch", "a100:1", [], {}),
-    "zeroshot": ("slurm/infer.sbatch", "a100:4", [], {"ADAPTER": "none", "NAME": "zeroshot"}),
-    "pilot": ("slurm/train.sbatch", "a100:4", [], {"CONFIG": "configs/train_pilot.yaml"}),
-    "main": ("slurm/train.sbatch", "a100:4", [], {"CONFIG": "configs/train_main.yaml"}),
-    "infer": ("slurm/infer.sbatch", "a100:4", [], {}),
+    "encode": ("slurm/encode.sbatch", f"{GPU}:1", [], {}),
+    "zeroshot": ("slurm/infer.sbatch", f"{GPU}:4", [], {"ADAPTER": "none", "NAME": "zeroshot"}),
+    "pilot": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_pilot.yaml"}),
+    "main": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_main.yaml"}),
+    "infer": ("slurm/infer.sbatch", f"{GPU}:4", [], {}),
 }
 
 
@@ -431,7 +434,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("gpus", help="nodes and GPU type names").set_defaults(fn=cmd_gpus)
     p = sub.add_parser("submit", help="sbatch a job: " + ", ".join(JOBS))
     p.add_argument("job", choices=list(JOBS))
-    p.add_argument("--gpu", default=os.environ.get("RUTGERS_GPU"), help="value for sbatch -G, e.g. a100:4")
+    p.add_argument("--gpu", default=os.environ.get("RUTGERS_GPU"), help="value for sbatch -G, e.g. 6000_Blackwell:4 or a100:4")
     p.add_argument("--limit", type=int, help="only the first N garments (quick end-to-end test)")
     p.add_argument("--adapter", help="for infer: runs/<run>/adapter_best.pt or none")
     p.add_argument("--name", help="for infer: results/<name>")
