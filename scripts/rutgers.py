@@ -328,8 +328,19 @@ def cmd_logs(c: Cluster, args) -> None:
 def cmd_wait(c: Cluster, args) -> None:
     job = int(args.job_id)
     last = None
+    misses = 0
     while True:
-        out = c.remote(f"squeue -h -j {job} -o %T 2>/dev/null", capture=True, check=False, quiet=True)
+        out = c.remote(f"squeue -h -j {job} -o %T 2>/dev/null; echo __asked__", capture=True, check=False, quiet=True)
+        if not c.dry_run and "__asked__" not in (out.stdout or ""):
+            # the question never reached Slurm (connection dropped or the login node refused a process):
+            # that says nothing about the job, so ask again rather than call it ended
+            misses += 1
+            if misses >= 5:
+                sys.exit(f"Can't reach the cluster to check job {job}. Run `python3 scripts/rutgers.py connect`, "
+                         f"then `wait {job}` again; the job itself keeps going.")
+            time.sleep(30)
+            continue
+        misses = 0
         state = job_state(out.stdout)
         if c.dry_run or not state:
             break
