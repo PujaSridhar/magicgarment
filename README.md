@@ -34,6 +34,29 @@ counts is zero-shot vs fine-tuned on the same split with the same code; the pape
 split we can't reproduce exactly. `encode_latents --check` gives the floor no fine-tuned DiT can beat: the error of
 the frozen VAE alone.
 
+## Results
+
+Test split, 153 garments, one rendered view each; Chamfer ×1000 in the unit cube. Fine-tuned = LoRA rank 64 on
+the DiT's attention and MLP layers, 8,000 steps at effective batch 16 on 4 GPUs (about 6 hours on RTX PRO 5000s).
+
+| | zero-shot | fine-tuned | frozen VAE alone (floor) |
+|---|---|---|---|
+| Chamfer L1, aligned | 13.48 | **11.90** | 8.25 |
+| F-score@0.01, aligned | 0.579 | **0.595** | 0.841 |
+| F-score@0.02, aligned | 0.798 | **0.837** | 0.994 |
+| Chamfer L1, as generated | 29.53 | **15.83** | |
+| F-score@0.01, as generated | 0.330 | **0.505** | |
+| width-curve error (the garment's profile) | 0.226 | **0.103** | |
+| volume ratio error, mean | 0.345 | **0.120** | |
+| volume ratio error, median | **0.043** | 0.050 | |
+
+The floor is measured on 40 test garments (cheongsams, hanfu, long skirts, long trousers). What fine-tuning buys
+is the garment's proportions and placement: the profile error halves, garments come out in the right pose and
+scale without alignment, and the wild volume misses go away. Typical volume error doesn't improve, and fine
+surface detail moves little; the biggest gains are on the types the base model handles worst (short skirts
+0.35 → 0.47, short trousers 0.44 → 0.59 F-score@0.01), while hoodies and long dresses lose a little.
+A 600-step pilot already got most of the profile gain but lost fine detail; the long run recovered it.
+
 ## Licences
 
 * **MagicGarment**: research licence, non-commercial, no redistribution of the data or anything modified from it,
