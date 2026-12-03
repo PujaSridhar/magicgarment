@@ -171,15 +171,19 @@ def job_state(stdout: str | None) -> str:
 # The partition everyone can use ("unlimited") has one A100 node (4 GPUs, usually busy); the 96 GB Blackwell cards sit
 # in lab partitions. rlab7's seven 48 GB A6000s are the best open choice for the 4-GPU jobs.
 # Override per command with --gpu (e.g. --gpu a100:4) or for every command with RUTGERS_GPU_TYPE=a100.
-GPU = os.environ.get("RUTGERS_GPU_TYPE", "a6000")
+# Any free GPUs schedule far faster than a named type (the A6000 and A100 nodes queue for hours), and every
+# GPU type here runs inference and training (16 GB cards train one garment at a time; see mg/train.py).
+# RUTGERS_GPU_TYPE=a6000 (or --gpu a6000:4) pins a type.
+_T = os.environ.get("RUTGERS_GPU_TYPE")
+GPU4 = f"{_T}:4" if _T else "4"
 JOBS = {
     # name: (sbatch file, default -G value or None for CPU-only, extra sbatch args, env)
     "prepare": ("slurm/prepare.sbatch", None, ["--array=0-15%4"], {}),  # at most 4 at once
     "encode": ("slurm/encode.sbatch", "a4500:1", [], {}),   # small: fits a 20 GB card on the ilab machines
-    "zeroshot": ("slurm/infer.sbatch", f"{GPU}:4", [], {"ADAPTER": "none", "NAME": "zeroshot"}),
-    "pilot": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_pilot.yaml"}),
-    "main": ("slurm/train.sbatch", f"{GPU}:4", [], {"CONFIG": "configs/train_main.yaml"}),
-    "infer": ("slurm/infer.sbatch", f"{GPU}:4", [], {}),
+    "zeroshot": ("slurm/infer.sbatch", GPU4, [], {"ADAPTER": "none", "NAME": "zeroshot"}),
+    "pilot": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_pilot.yaml"}),
+    "main": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main.yaml"}),
+    "infer": ("slurm/infer.sbatch", GPU4, [], {}),
 }
 
 

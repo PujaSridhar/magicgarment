@@ -152,6 +152,14 @@ def main(argv=None):
     random.seed(cfg["seed"] + rank)
     np.random.seed(cfg["seed"] + rank)
     torch.backends.cuda.matmul.allow_tf32 = True
+    if cuda and cfg["batch_per_gpu"] > 1:
+        gb = torch.cuda.get_device_properties(local).total_memory / 2**30
+        if gb < cfg.get("small_gpu_gb", 22):
+            # 16-20 GB cards: one garment per step, twice the accumulation, so the effective batch is unchanged
+            f = cfg["batch_per_gpu"]
+            cfg["batch_per_gpu"], cfg["grad_accum"] = 1, cfg["grad_accum"] * f
+            if rank == 0:
+                log(f"{gb:.0f} GB GPUs: batch {f} per GPU -> 1, grad_accum x{f}")
 
     run = Path("runs") / cfg["run_name"]
     if main_proc:

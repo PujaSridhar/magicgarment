@@ -1,9 +1,10 @@
 #!/bin/bash -l
 # LoRA fine-tuning on all GPUs of the node (torchrun), then the test set with the best adapters.
-#   sbatch -G a6000:4 --export=ALL,CONFIG=configs/train_pilot.yaml slurm/train.sbatch
+#   sbatch -G 4 --export=ALL,CONFIG=configs/train_pilot.yaml slurm/train.sbatch
 # Submitting the same command again continues from runs/<run_name>/ckpt_last.pt.
 #SBATCH --job-name=mg-train
 #SBATCH --output=slurm-logs/%x-%j.out
+#SBATCH --nodes=1
 #SBATCH --mem=160g
 source slurm/job_common.sh
 gpu_check

@@ -1,9 +1,10 @@
 #!/bin/bash -l
 # Generate every test garment from its single test view, one process per GPU, then score them.
-#   sbatch -G a6000:4 --export=ALL,ADAPTER=none,NAME=zeroshot slurm/infer.sbatch
-#   sbatch -G a6000:4 --export=ALL,ADAPTER=runs/lora_main/adapter_best.pt,NAME=lora_main slurm/infer.sbatch
+#   sbatch -G 4 --export=ALL,ADAPTER=none,NAME=zeroshot slurm/infer.sbatch
+#   sbatch -G 4 --export=ALL,ADAPTER=runs/lora_main/adapter_best.pt,NAME=lora_main slurm/infer.sbatch
 #SBATCH --job-name=mg-infer
 #SBATCH --output=slurm-logs/%x-%j.out
+#SBATCH --nodes=1
 #SBATCH --mem=96g
 source slurm/job_common.sh
 gpu_check
