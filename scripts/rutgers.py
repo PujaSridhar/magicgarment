@@ -183,6 +183,9 @@ JOBS = {
     "zeroshot": ("slurm/infer.sbatch", GPU4, [], {"ADAPTER": "none", "NAME": "zeroshot"}),
     "pilot": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_pilot.yaml"}),
     "main": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main.yaml"}),
+    # the main run again with training seeds 1 and 2, for mean ± std over 3 seeds in the paper
+    "main_s1": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main_s1.yaml"}),
+    "main_s2": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main_s2.yaml"}),
     "infer": ("slurm/infer.sbatch", GPU4, [], {}),
 }
 

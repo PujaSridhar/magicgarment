@@ -1,0 +1,181 @@
+% First draft, Dec 8 2026. Plain article class so it compiles anywhere (Overleaf: upload this folder).
+% Before submitting: move the text into the CVPR 2027 author kit the workshop links to, and set it to
+% anonymous review if the workshop asks for that. Everything marked \todo{} still needs you.
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Getting the Proportions Right: LoRA Adaptation of an Image-to-3D\\Foundation Model for Standalone Garments}
+\author{Puja Sridhar\\ \todo{affiliation and email}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+General image-to-3D models produce plausible garments from a single photo, but the shape they produce is often
+wrong in the ways that matter for fit: the width profile, the length and the volume of the garment. We adapt
+Hunyuan3D-2.1~\cite{hunyuan3d21}, a 3.3B-parameter flow-matching shape model, to standalone garments from the
+MagicGarment benchmark~\cite{magicgarment} with low-rank adapters~\cite{lora}, and evaluate it with geometric
+metrics and with scale-free garment measurements. On 153 held-out garments, adaptation lowers aligned Chamfer
+distance from 13.48 to 11.90 and raises F-score@0.02 from 0.798 to 0.837, while the error of the garment's width
+profile halves (0.226 to 0.103) and the mean volume error drops from 0.345 to 0.120. Fine surface detail moves
+little, and the frozen VAE alone sets a floor that adaptation of the generator cannot pass. Our results suggest
+that what a garment-specific adapter buys is proportion and placement, and that measurement-based metrics expose
+this where Chamfer distance does not. \todo{add the error bars once the seed runs are in}
+\end{abstract}
+
+\section{Introduction}
+Reconstructing a 3D garment from one image is useful for virtual try-on, sizing and fashion search. Recent
+large image-to-3D models~\cite{hunyuan3d21,trellis} reconstruct everyday objects well, but garments are thin,
+open surfaces with large shape variation within one category (a mini skirt and a maxi skirt), and a model can
+produce a garment that looks right while getting its proportions wrong. MagicGarment~\cite{magicgarment}
+recently introduced a benchmark for single-image standalone garment reconstruction, with 1,518 garments in 17
+types, and reports that adapting a foundation model improves over zero-shot use.
+
+We ask a narrower question: \emph{what} does adaptation change? We fine-tune the shape generator of
+Hunyuan3D-2.1 with LoRA, keep everything else frozen, and evaluate on the garment properties a user would care
+about as well as on standard geometry. Our contributions are:
+\begin{itemize}
+\item an open, reproducible recipe for adapting Hunyuan3D-2.1 to open garment surfaces, including a thin-shell
+  conversion that lets its VAE encode them;
+\item an evaluation protocol that separates pose errors from shape errors (raw vs.\ aligned scores), reports the
+  frozen VAE's own error as a floor, and adds scale-free garment measurements: volume ratio, hem width and a
+  20-point width curve;
+\item an analysis showing that adaptation mainly fixes proportion and placement, with the largest gains on the
+  garment types the base model handles worst.
+\end{itemize}
+\todo{one sentence on the error bars / significance once computed}
+
+\section{Related work}
+\paragraph{Image-to-3D foundation models.} \todo{2--3 sentences: latent shape VAEs~\cite{vecset}, Hunyuan3D-2.1~\cite{hunyuan3d21},
+TRELLIS~\cite{trellis}; they are trained on general objects.}
+\paragraph{Garment reconstruction.} \todo{2--3 sentences: template- and pattern-based methods; MagicGarment~\cite{magicgarment}
+as the benchmark; say how its adapted baseline differs from ours (read their Sec.\ on baselines).}
+\paragraph{Parameter-efficient fine-tuning.} LoRA~\cite{lora} adds trainable low-rank updates to frozen weights;
+\todo{one sentence on LoRA for diffusion/flow models.}
+
+\section{Method}
+\subsection{Base model}
+Hunyuan3D-2.1~\cite{hunyuan3d21} generates a shape in two stages. A VAE encodes a point sample of a closed surface
+into a set of latent tokens and decodes latents into an occupancy-style field, from which marching
+cubes~\cite{marchingcubes} extracts a mesh. A diffusion transformer (DiT), conditioned on DINOv2~\cite{dinov2}
+features of the input image, generates the latents with flow matching~\cite{flowmatching}. We adapt only the DiT.
+
+\subsection{Preparing open garments}
+The VAE was trained on closed surfaces, while garment meshes are open. For each garment we build a thin closed
+shell around its surface: the $\epsilon$-level set of the unsigned distance field on a $256^3$ grid, with
+$\epsilon = 2/256$ of the box side, extracted with marching cubes. The shell is placed in the centred cube
+$[-0.98, 0.98]^3$ that the VAE expects, and we sample it in the VAE's training format. We precompute eight
+latent draws per garment with the frozen VAE. Ground truth for evaluation is always the original open surface
+(200k points), never the shell. Input images are the dataset's own renders at $512\times512$ with the background
+removed; we keep up to 24 views per garment.
+
+We split by garment, 80/10/10, stratified by type (the benchmark's split is not released), giving 153 test
+garments. \todo{train/val counts from splits.json}
+
+\subsection{LoRA fine-tuning}
+We insert LoRA adapters of rank 64 ($\alpha = 64$) into the query, key, value and output projections of both
+attention layers and both MLP layers of every DiT block, and freeze all base weights in bf16. One training step
+samples a garment, one of its latent draws $x_1$ (scaled by the VAE's factor) and one of its views, draws
+$x_0 \sim \mathcal{N}(0, I)$ and $t \sim \mathcal{U}(0,1)$, forms $x_t = t x_1 + (1-t) x_0$ and minimises
+$\lVert v_\theta(x_t, t, c) - (x_1 - x_0) \rVert^2$, the objective the base model was trained with. The image
+condition $c$ is dropped for 10\% of samples so that classifier-free guidance~\cite{cfg} still works.
+
+We train for 8,000 steps at an effective batch of 16 on 4 GPUs (AdamW, learning rate $10^{-4}$ with 200 warmup
+steps, gradient clipping at 1.0, gradient checkpointing), which takes about six hours. We keep the adapter with
+the lowest validation flow-matching loss, averaged over seven fixed timesteps on the 152 validation garments.
+
+\subsection{Inference}
+At test time we generate from one fixed view per garment (the first, usually frontal), with 50 sampling steps,
+guidance scale 5.0 and a $384^3$ octree, using the same settings and seed for the zero-shot model and ours.
+
+\section{Experiments}
+\subsection{Metrics}
+Both meshes are scaled to the unit cube (longest side 1) and sampled with 200k points. We report Chamfer
+distance (L1, $\times 1000$) and F-score~\cite{tatarchenko} at thresholds 0.01, 0.02 and 0.05, twice:
+\emph{raw}, as generated, and \emph{aligned}, after the best of the 24 axis rotations followed by rigid
+ICP~\cite{icp}. Aligned scores are fair to the zero-shot model, which does not know the dataset's frame; raw
+scores show whether a model also gets pose and scale right. A garment with no output counts as F-score 0.
+
+Geometry alone can miss proportion errors, so we also measure each garment the way a sizing tool would. We cut
+the aligned garment into 40 horizontal bands, measure the width of each, and divide by a reference width (the
+waistband for bottoms, the narrowest torso band for tops and dresses). From this profile we take the
+\emph{volume ratio} (90th-percentile width over the garment's zone divided by the reference), the hem ratio and a
+20-point \emph{width curve}. All are scale-free; we report their absolute error against the ground truth.
+
+\paragraph{The VAE floor.} Since we adapt only the generator, no adapted model can beat the error of encoding and
+decoding the ground truth with the frozen VAE. We measure this on 40 test garments.
+\todo{rerun the floor on all 153 if time allows, or explain the subset.}
+
+\subsection{Main results}
+Table~\ref{tab:main} compares the zero-shot model and our adapted model on the same split, view and code.
+\todo{replace with mean $\pm$ std over 3 seeds and add 95\% intervals from results/significance.md.}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+ & zero-shot & ours & VAE floor \\
+\midrule
+CD-L1 aligned $\downarrow$ & 13.48 & \textbf{11.90} & 8.25 \\
+F@0.01 aligned $\uparrow$ & 0.579 & \textbf{0.595} & 0.841 \\
+F@0.02 aligned $\uparrow$ & 0.798 & \textbf{0.837} & 0.994 \\
+CD-L1 raw $\downarrow$ & 29.53 & \textbf{15.83} & -- \\
+F@0.01 raw $\uparrow$ & 0.330 & \textbf{0.505} & -- \\
+width curve err.\ $\downarrow$ & 0.226 & \textbf{0.103} & -- \\
+volume err., mean $\downarrow$ & 0.345 & \textbf{0.120} & -- \\
+volume err., median $\downarrow$ & \textbf{0.043} & 0.050 & -- \\
+\bottomrule
+\end{tabular}
+\caption{153 test garments, one view each. Chamfer $\times 1000$ in the unit cube. The VAE floor is measured
+on 40 test garments.}
+\label{tab:main}
+\end{table}
+
+Adaptation helps every geometric metric, but by different amounts. Aligned F-score@0.01, which rewards fine
+surface detail, rises only from 0.579 to 0.595, while the raw scores improve sharply (raw Chamfer 29.53 to 15.83):
+the adapted model places and scales garments in the dataset's frame without any alignment. The garment
+measurements show the clearest change. The width-curve error halves and the mean volume error falls by almost
+two thirds, but the median volume error does not improve. Adaptation therefore removes the large proportion
+mistakes rather than making typical garments more precise.
+
+\subsection{Per-category results}
+The largest gains are on the types the base model handles worst: short skirts (aligned F@0.01 0.35 to 0.47) and
+short trousers (0.44 to 0.59). Hoodies and long dresses lose a little. \todo{full per-category table from
+results/comparison.md, and a sentence on why hoodies/long dresses might lose (hoods? length?)}
+
+\subsection{Ablations}
+A 600-step pilot with rank-32 adapters on attention only already recovered most of the width-curve gain but lost
+fine detail; the full run recovered it. \todo{a small table: pilot vs main, and if possible rank or target
+layers; put the pilot's numbers here from results/.}
+
+\subsection{Comparison with MagicGarment's adapted baseline}
+\todo{MagicGarment also adapts Hunyuan3D-2.1 and reports its numbers on a different scale and split, so the
+numbers are not directly comparable. Say this plainly, and add TRELLIS~\cite{trellis} zero-shot as a second
+baseline if there is time.}
+
+\subsection{Qualitative results}
+\todo{Figure: 4--6 test garments, input view, zero-shot, ours, ground truth. Caption must name each sample and say
+it is from MagicGarment~\cite{magicgarment} (the authors asked for this when they agreed on Dec 8).}
+
+\section{Limitations}
+We use one input view per garment and one split of our own; the benchmark's split is not public. The VAE is
+frozen, so fine detail is bounded by its floor. Our measurements stand in for body-relative measurements and use
+the garment's own reference width, which for tops includes ease. \todo{anything else you want to own up to}
+
+\section{Conclusion}
+A small LoRA adapter turns a general image-to-3D model into one that gets garment proportions and placement
+right, with modest change to fine detail. Measuring garments, not just comparing point clouds, is what shows
+this. \todo{one line on future work: unfreezing the VAE, multi-view input.}
+
+\paragraph{Acknowledgements.} We thank the MagicGarment authors and Wuhan Textile University for the dataset.
+\todo{compute: Rutgers cluster acknowledgement wording}
+
+{\small
+\bibliographystyle{plain}
+\bibliography{refs}
+}
+\end{document}
