@@ -128,25 +128,28 @@ def significance(dirs, n_boot=None):
     base_rows = read_json(Path(dirs[0]) / "metrics.json")["rows"]
     lines = ["# Significance", "",
              f"Paired over the test garments both runs scored. 95% bootstrap intervals ({n_boot} resamples, seed 0); "
-             "p from a two-sided paired sign-flip test. 'wins' = share of garments where the run beats the baseline.", ""]
+             "p from a two-sided paired sign-flip test. 'wins' = share of garments where the run beats the baseline. "
+             "Medians are shown too: a mean can move on a few garments the baseline got badly wrong.", ""]
     out = {}
     for d in dirs[1:]:
         name = Path(d).name
         rows = read_json(Path(d) / "metrics.json")["rows"]
         lines += [f"## {name} vs {base}", "",
-                  f"| metric | n | {base} | {name} | difference | p | wins |", "|---" * 7 + "|"]
+                  f"| metric | n | {base} | {name} | difference | p | wins | median {base} | median {name} | median difference |",
+                  "|---" * 10 + "|"]
         out[name] = []
         for k in STAT_KEYS:
             st = paired_stats(base_rows, rows, k, n_boot=n_boot)
             out[name].append(st)
             if "diff" not in st:
-                lines.append(f"| {k} | {st['n']} | | | | | |")
+                lines.append(f"| {k} | {st['n']} | | | | | | | | |")
                 continue
             short = k.split("/")[-1] if k.startswith(("aligned", "raw")) else k
             f = lambda v: fmt(v, short)
             ci = lambda c: f"[{f(c[0])}, {f(c[1])}]"
             lines.append(f"| {k} | {st['n']} | {f(st['mean_a'])} {ci(st['ci_a'])} | {f(st['mean_b'])} {ci(st['ci_b'])} | "
-                         f"{f(st['diff'])} {ci(st['ci_diff'])} | {st['p']:.4f} | {st['b_better_frac']:.0%} |")
+                         f"{f(st['diff'])} {ci(st['ci_diff'])} | {st['p']:.4f} | {st['b_better_frac']:.0%} | "
+                         f"{f(st['median_a'])} | {f(st['median_b'])} | {f(st['median_diff'])} {ci(st['ci_median_diff'])} |")
         lines.append("")
     root = Path(dirs[0]).parent
     write_json(root / "significance.json", out)

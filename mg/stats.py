@@ -45,10 +45,11 @@ def paired_values(rows_a: list[dict], rows_b: list[dict], key: str) -> tuple[np.
     return np.asarray(xa), np.asarray(xb)
 
 
-def bootstrap_ci(x: np.ndarray, n_boot: int = N_BOOT, seed: int = 0, level: float = 0.95) -> tuple[float, float]:
+def bootstrap_ci(x: np.ndarray, n_boot: int = N_BOOT, seed: int = 0, level: float = 0.95,
+                 stat=np.mean) -> tuple[float, float]:
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(x), size=(n_boot, len(x)))
-    means = x[idx].mean(axis=1)
+    means = stat(x[idx], axis=1)
     a = (1 - level) / 2
     return float(np.quantile(means, a)), float(np.quantile(means, 1 - a))
 
@@ -74,6 +75,9 @@ def paired_stats(rows_a: list[dict], rows_b: list[dict], key: str, n_boot: int =
         "mean_b": float(xb.mean()), "ci_b": bootstrap_ci(xb, n_boot, seed),
         "diff": float(d.mean()), "ci_diff": bootstrap_ci(d, n_boot, seed),
         "p": sign_flip_p(d, n_boot, seed),
+        # medians: the mean of a heavy-tailed error can move on a handful of garments
+        "median_a": float(np.median(xa)), "median_b": float(np.median(xb)),
+        "median_diff": float(np.median(d)), "ci_median_diff": bootstrap_ci(d, n_boot, seed, stat=np.median),
         "b_better_frac": float(np.mean(better > 0)),   # share of garments where B beats A
     }
 

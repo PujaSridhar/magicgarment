@@ -43,6 +43,15 @@ def test_direction_of_wins():
     b = _rows([0.01] * 9 + [0.03], key="aligned/cd_l1")
     st = paired_stats(a, b, "aligned/cd_l1", n_boot=500)
     assert abs(st["b_better_frac"] - 0.9) < 1e-9 and st["diff"] < 0
+    assert st["median_diff"] == -0.01 and st["ci_median_diff"][1] <= 0
+
+
+def test_mean_moves_on_outliers_but_median_does_not():
+    # a baseline that fails badly on 5 of 100 garments, and a run that fixes those but is a bit worse elsewhere
+    a = _rows([0.10] * 95 + [2.0] * 5, key="measure/width_curve_l1")
+    b = _rows([0.11] * 95 + [0.10] * 5, key="measure/width_curve_l1")
+    st = paired_stats(a, b, "measure/width_curve_l1", n_boot=500)
+    assert st["diff"] < 0 and st["median_diff"] > 0 and st["b_better_frac"] == 0.05
 
 
 def test_seed_spread():
