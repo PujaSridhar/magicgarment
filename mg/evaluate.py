@@ -31,7 +31,8 @@ import numpy as np
 from .common import load_split, load_yaml, log, n_cpus, prepared_dir, read_json, write_json
 
 GEO_KEYS = ("cd_l1", "cd_l2", "fscore@0.01", "fscore@0.02", "fscore@0.05")
-MEASURE_KEYS = ("volume_abs_err", "volume_rel_err", "volume_lower_abs_err", "hem_over_ref_abs_err",
+MEASURE_KEYS = ("width_curve_len_l1", "max_width_over_len_abs_err",
+                "volume_abs_err", "volume_rel_err", "volume_lower_abs_err", "hem_over_ref_abs_err",
                 "length_over_ref_abs_err", "max_width_over_ref_abs_err", "depth_over_width_abs_err", "width_curve_l1")
 
 
@@ -69,7 +70,10 @@ def score_one(task):
         row.update({f"{tag}/{k}": v for k, v in scores.items()})
         if tag == "aligned":
             pm = profile(p, meta["kind"]).measures
-            row.update({f"measure/{k}": v for k, v in compare(pm, read_json(prep / uid / "measures.json")).items()})
+            gm = read_json(prep / uid / "measures.json")
+            if "width_curve_len" not in gm:   # measures.json from before the length-normalised curve: add it
+                gm = {**profile(gt, meta["kind"]).measures, **gm}
+            row.update({f"measure/{k}": v for k, v in compare(pm, gm).items()})
             row["pred_volume"] = pm.get("volume")
             row["gt_volume"] = read_json(prep / uid / "measures.json").get("volume")
     return row
@@ -117,6 +121,7 @@ def markdown(name, summ):
 
 
 STAT_KEYS = ["aligned/cd_l1", "aligned/fscore@0.01", "aligned/fscore@0.02", "raw/cd_l1", "raw/fscore@0.01",
+             "measure/width_curve_len_l1", "measure/max_width_over_len_abs_err",
              "measure/volume_abs_err", "measure/width_curve_l1"]
 
 
@@ -180,7 +185,8 @@ def seed_table(dirs):
 def compare_runs(dirs):
     runs = [(Path(d).name, read_json(Path(d) / "metrics.json")["summary"]) for d in dirs]
     keys = ["aligned/cd_l1", "aligned/cd_l2", "aligned/fscore@0.01", "aligned/fscore@0.02", "aligned/fscore@0.05",
-            "raw/cd_l1", "raw/fscore@0.01", "measure/volume_abs_err", "measure/volume_abs_err_median",
+            "raw/cd_l1", "raw/fscore@0.01", "measure/width_curve_len_l1", "measure/max_width_over_len_abs_err",
+            "measure/volume_abs_err", "measure/volume_abs_err_median",
             "measure/hem_over_ref_abs_err", "measure/width_curve_l1"]
     lines = ["# Comparison", "", "Chamfer ×1000 in the unit cube. 'aligned' = best axis rotation + ICP; 'raw' = as generated.", "",
              "| metric | " + " | ".join(n for n, _ in runs) + " |", "|---" * (len(runs) + 1) + "|"]

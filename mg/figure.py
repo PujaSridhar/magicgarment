@@ -25,7 +25,7 @@ import numpy as np
 
 from .common import load_yaml, log, prepared_dir, read_json, write_json
 
-KEY = "measure/width_curve_l1"
+KEY = "measure/width_curve_len_l1"   # widths over garment length: stable on halters and cut-outs
 TILE = 320
 
 

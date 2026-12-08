@@ -169,11 +169,16 @@ def measures_from_profile(prof: Profile) -> dict:
     curve = np.interp(np.linspace(0, len(curve_src) - 1, 20), np.arange(len(curve_src)),
                       np.where(np.isfinite(curve_src), curve_src, np.nanmedian(curve_src)))
     out["width_curve"] = (curve / ref).round(4).tolist()
+    # The same curve over the garment's length instead of its reference width. The reference is the narrowest
+    # torso band, which on a halter, a keyhole or a cut-out is a thin strap close to zero, and any ratio over it
+    # explodes (errors of 20+ where 0.05 is typical). Length can't collapse, so this version is stable.
+    out["width_curve_len"] = (curve / max(L, 1e-9)).round(4).tolist()
+    out["max_width_over_len"] = _nanp(w, 100) / max(L, 1e-9)
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in out.items()}
 
 
 SCALAR_KEYS = ("volume", "volume_lower", "hem_over_ref", "length_over_ref", "max_width_over_ref",
-               "depth_over_width")
+               "depth_over_width", "max_width_over_len")
 
 
 def compare(pred: dict, gt: dict) -> dict:
@@ -185,6 +190,8 @@ def compare(pred: dict, gt: dict) -> dict:
             out[f"{k}_rel_err"] = abs(pred[k] - gt[k]) / max(abs(gt[k]), 1e-6)
     if "width_curve" in pred and "width_curve" in gt:
         out["width_curve_l1"] = float(np.mean(np.abs(np.asarray(pred["width_curve"]) - np.asarray(gt["width_curve"]))))
+    if "width_curve_len" in pred and "width_curve_len" in gt:
+        out["width_curve_len_l1"] = float(np.mean(np.abs(np.asarray(pred["width_curve_len"]) - np.asarray(gt["width_curve_len"]))))
     return out
 
 

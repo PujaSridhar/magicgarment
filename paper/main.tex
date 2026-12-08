@@ -22,10 +22,12 @@ adapters~\cite{lora}, and evaluate it on 153 held-out garments with geometric me
 measurements and paired significance tests. Adaptation reliably teaches the model where and how large a garment
 is: Chamfer distance on the raw output falls from 29.5 to 15.8 and improves on 93\% of garments. After rigid
 alignment the gain is smaller but significant (Chamfer 13.5 to 11.9, $p = 0.002$; F-score@0.02 0.798 to 0.837,
-$p < 0.001$), while fine detail (F-score@0.01) does not change significantly. Mean errors of garment proportions
-drop by more than half, but this comes from removing a few severe zero-shot failures: on most garments the
-width profile is no more accurate after adaptation. We argue that garment adaptation should be judged with
-paired, per-garment statistics and robust measurements, not mean geometric scores alone.
+$p < 0.001$), while fine detail (F-score@0.01) does not change significantly. We also find that a common way of
+measuring garment proportions, widths divided by the garment's narrowest torso width, breaks on halter and
+cut-out garments, where that width is a strap: a handful of such garments dominate its mean and can make either
+model look far worse than it is. \todo{one sentence on what the length-normalised width curve shows once the
+re-score is back.} We argue that garment adaptation should be judged with paired, per-garment statistics and
+measurements that cannot divide by near-zero widths, not mean geometric scores alone.
 \todo{update with mean $\pm$ std over 3 seeds}
 \end{abstract}
 
@@ -46,11 +48,11 @@ less flattering than mean scores suggest. Our contributions are:
 \item an open, reproducible recipe for adapting Hunyuan3D-2.1 to open garment surfaces, including a thin-shell
   conversion that lets its VAE encode them;
 \item an evaluation protocol that separates pose errors from shape errors (raw vs.\ aligned scores), reports the
-  frozen VAE's own error as a floor, and adds scale-free garment measurements: volume ratio, hem width and a
-  20-point width curve;
+  frozen VAE's own error as a floor, and adds scale-free garment measurements, including a width curve
+  normalised by garment length that stays stable on halter and cut-out garments;
 \item a paired analysis showing that adaptation reliably fixes placement and scale and improves coarse geometry,
-  while its large mean gains in garment proportions come from a few severe failures it removes, not from better
-  proportions on typical garments.
+  and that the apparent large gain in garment proportions is an artifact of a width ratio that blows up on a
+  few garments.
 \end{itemize}
 
 \section{Related work}
@@ -120,10 +122,14 @@ ICP~\cite{icp}. Aligned scores are fair to the zero-shot model, which does not k
 scores show whether a model also gets pose and scale right. A garment with no output counts as F-score 0.
 
 Geometry alone can miss proportion errors, so we also measure each garment the way a sizing tool would. We cut
-the aligned garment into 40 horizontal bands, measure the width of each, and divide by a reference width (the
-waistband for bottoms, the narrowest torso band for tops and dresses). From this profile we take the
-\emph{volume ratio} (90th-percentile width over the garment's zone divided by the reference), the hem ratio and a
-20-point \emph{width curve}. All are scale-free; we report their absolute error against the ground truth.
+the aligned garment into 40 horizontal bands and measure the width of each. A sizing tool would divide these
+widths by a reference width (the waistband for bottoms, the narrowest torso band for tops and dresses), and we
+first did the same, taking the \emph{volume ratio} (90th-percentile width over the reference), the hem ratio and
+a 20-point \emph{width curve}. This reference is unsafe on garments: on a halter or a cut-out dress the narrowest
+torso band is a strap a few millimetres wide, so every ratio, and its error, becomes very large. We therefore
+also divide the same 20-point curve, and the maximum width, by the garment's length, which cannot collapse; we
+call these the \emph{length-normalised width curve} and \emph{width-to-length ratio}. All measures are
+scale-free; we report their absolute error against the ground truth.
 
 \paragraph{The VAE floor.} Since we adapt only the generator, no adapted model can beat the error of encoding and
 decoding the ground truth with the frozen VAE. We measure this on 40 test garments.
@@ -169,13 +175,16 @@ and F-score@0.02 improve significantly, while F-score@0.01, which rewards fine s
 ($p = 0.088$). The frozen VAE's floor (F-score@0.01 of 0.841) is far above both models, so the limit on detail
 is the generator, not the decoder.
 
-\paragraph{Proportions.} Mean errors of the width curve and the volume ratio fall by more than half, which a
-table of means alone would report as the main result. The paired view disagrees: neither difference is
-significant, their intervals include zero, and the adapted model's width curve is better on only 39\% of
-garments. The zero-shot means are dominated by a few garments with very large errors (note the wide intervals on
-its means), which adaptation removes; on a typical garment, proportions are not better and may be slightly worse.
-\todo{confirm with the median columns in results/significance.md (re-run the bootstrap command), and count the
-severe failures: how many zero-shot garments have width-curve error above, say, 0.3, and how many of ours.}
+\paragraph{Proportions.} With widths divided by the narrowest torso band, mean errors of the width curve and
+the volume ratio fall by more than half, which a table of means alone would report as the main result. The
+paired view disagrees: neither difference is significant, their intervals include zero, and the adapted model's
+width curve is better on only 39\% of garments. Inspecting the garments behind the wide zero-shot intervals shows
+why: they are halters and cut-outs whose reference band is a strap. On the halter coat ns\_coat\_233 the
+zero-shot width-curve error is 22.5, about 200 times the typical value, although its mesh is visually as close
+to the ground truth as ours and has the higher F-score@0.01; the same artifact hits our model on other garments.
+These ratios therefore measure the reference band more than the garment. \todo{report the length-normalised width
+curve and width-to-length error from results/significance.md after the re-score (means, medians, $p$, share
+better), and replace the two ratio rows in Table~\ref{tab:main} with them or keep them with a footnote.}
 
 \subsection{Per-category results}
 Table~\ref{tab:cat} lists aligned F-score@0.01 per garment type. The largest gains are on the types the base
@@ -214,7 +223,7 @@ two-piece set & 17 & \textbf{0.590} & 0.550 & 0.585 \\
 
 \subsection{Training length}
 A 600-step pilot (rank 32, attention layers only) already moved garments into the right frame (raw Chamfer 29.53
-to 19.84) and lowered the mean width-curve error as much as the full run (0.100 vs.\ 0.103), but it lost fine
+to 19.84) and lowered the mean reference-ratio width-curve error as much as the full run (0.100 vs.\ 0.103, on the unreliable reference-ratio version; \todo{update with the length-normalised curve}), but it lost fine
 detail: aligned F-score@0.01 fell from 0.579 to 0.555, a significant drop ($p = 0.012$). The 8,000-step run
 with rank 64 on attention and MLP layers recovered the detail and added the aligned gains. Placement is learned
 quickly; detail is where longer training pays. \todo{the pilot changes rank, targets and length at once; say so,
@@ -231,16 +240,16 @@ adapted models on the same split and code instead. \todo{add TRELLIS~\cite{trell
 baseline if there is time.}
 
 \subsection{Qualitative results}
-Figure~\ref{fig:qual} shows five test garments chosen by rule rather than by hand: the two where zero-shot's
-width curve fails worst and adaptation fixes it most, two near the median difference, and the one where our model
-is worse by the most.
+Figure~\ref{fig:qual} shows five test garments chosen by rule rather than by hand, by the paired difference in
+length-normalised width-curve error, one garment per type: the two that adaptation improves most, two near the
+median difference, and the one where our model is worse by the most.
 
 \begin{figure*}[t]
 \centering
 \IfFileExists{qualitative.png}{\includegraphics[width=0.9\linewidth]{qualitative.png}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{2em}\todo{upload qualitative.png from results/figures}\vspace{2em}}}}
 \caption{Input view, zero-shot Hunyuan3D-2.1, ours and ground truth for five MagicGarment~\cite{magicgarment} test
-garments: \todo{name each sample (type and id) from results/figures/qualitative.json}. Rows 1--2: severe zero-shot
-failures that adaptation fixes; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
+garments: \todo{name each sample (type and id) from the regenerated results/figures/qualitative.json}. Rows 1--2:
+largest improvements; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
 Predictions are rigidly aligned to the ground truth and rendered from the same camera.}
 \label{fig:qual}
 \end{figure*}
@@ -249,13 +258,14 @@ Predictions are rigidly aligned to the ground truth and rendered from the same c
 We use one input view per garment and one split of our own; the benchmark's split is not public. With 153 test
 garments and 2 to 17 per type, per-type conclusions are weak. The VAE is
 frozen, so fine detail is bounded by its floor. Our measurements stand in for body-relative measurements and use
-the garment's own reference width, which for tops includes ease. \todo{anything else you want to own up to}
+the garment's own length or reference width, which for tops includes ease. \todo{anything else you want to own up to}
 
 \section{Conclusion}
 A small LoRA adapter reliably teaches a general image-to-3D model where a garment sits and how large it is,
-and modestly improves its coarse shape. It does not make typical garments' proportions more accurate; the large
-drop in mean proportion error comes from removing a few severe failures. Paired, per-garment statistics are what
-separate the two, and we recommend them for evaluating garment adaptation. \todo{one line on future work: unfreezing the VAE, multi-view input.}
+and modestly improves its coarse shape. Its apparent large gain in proportions comes from a width ratio that
+blows up on halter and cut-out garments; \todo{what the length-normalised curve shows}. Paired, per-garment
+statistics and measurements that cannot divide by a strap are what expose this, and we recommend both for
+evaluating garment adaptation. \todo{one line on future work: unfreezing the VAE, multi-view input.}
 
 \paragraph{Acknowledgements.} We thank the MagicGarment authors and Wuhan Textile University for the dataset.
 \todo{compute: Rutgers cluster acknowledgement wording}

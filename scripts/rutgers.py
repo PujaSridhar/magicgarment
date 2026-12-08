@@ -188,6 +188,7 @@ JOBS = {
     "main_s2": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main_s2.yaml"}),
     "infer": ("slurm/infer.sbatch", GPU4, [], {}),
     "figure": ("slurm/figure.sbatch", None, [], {}),   # CPU: the paper's qualitative figure
+    "evaluate": ("slurm/evaluate.sbatch", None, [], {}),   # CPU: re-score every finished run with the current metrics
 }
 
 

@@ -83,3 +83,17 @@ def test_compare_with_bootstrap_writes_report(tmp_path):
     assert f["p"] < 0.01 and f["ci_diff"][0] > 0
     evaluate.main(["--seeds", str(tmp_path / "zeroshot"), str(tmp_path / "lora_main")])
     assert "±" in (tmp_path / "seeds.md").read_text()
+
+
+def test_length_curve_survives_a_strap_thin_reference():
+    """A halter top's narrowest torso band is a strap: the width-over-reference curve explodes, the length one doesn't."""
+    from mg.shape_profile import compare, measures_from_profile, profile
+    rng = np.random.default_rng(0)
+    y = rng.uniform(0, 1, 200_000)
+    half = np.where((y > 0.45) & (y < 0.5), 0.004, 0.25)   # a thin strap across the waist band
+    x = rng.uniform(-1, 1, y.size) * half
+    z = rng.uniform(-0.05, 0.05, y.size)
+    gt = profile(np.c_[x, y, z], "top").measures
+    pred = profile(np.c_[x * 1.05, y, z], "top").measures   # 5% wider everywhere
+    err = compare(pred, gt)
+    assert err["width_curve_len_l1"] < 0.05
