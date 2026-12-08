@@ -231,8 +231,19 @@ adapted models on the same split and code instead. \todo{add TRELLIS~\cite{trell
 baseline if there is time.}
 
 \subsection{Qualitative results}
-\todo{Figure: 4--6 test garments, input view, zero-shot, ours, ground truth. Caption must name each sample and say
-it is from MagicGarment~\cite{magicgarment} (the authors asked for this when they agreed on Dec 8).}
+Figure~\ref{fig:qual} shows five test garments chosen by rule rather than by hand: the two where zero-shot's
+width curve fails worst and adaptation fixes it most, two near the median difference, and the one where our model
+is worse by the most.
+
+\begin{figure*}[t]
+\centering
+\IfFileExists{qualitative.png}{\includegraphics[width=0.9\linewidth]{qualitative.png}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{2em}\todo{upload qualitative.png from results/figures}\vspace{2em}}}}
+\caption{Input view, zero-shot Hunyuan3D-2.1, ours and ground truth for five MagicGarment~\cite{magicgarment} test
+garments: \todo{name each sample (type and id) from results/figures/qualitative.json}. Rows 1--2: severe zero-shot
+failures that adaptation fixes; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
+Predictions are rigidly aligned to the ground truth and rendered from the same camera.}
+\label{fig:qual}
+\end{figure*}
 
 \section{Limitations}
 We use one input view per garment and one split of our own; the benchmark's split is not public. With 153 test

@@ -187,6 +187,7 @@ JOBS = {
     "main_s1": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main_s1.yaml"}),
     "main_s2": ("slurm/train.sbatch", GPU4, [], {"CONFIG": "configs/train_main_s2.yaml"}),
     "infer": ("slurm/infer.sbatch", GPU4, [], {}),
+    "figure": ("slurm/figure.sbatch", None, [], {}),   # CPU: the paper's qualitative figure
 }
 
 
@@ -386,6 +387,8 @@ def cmd_fetch(c: Cluster, args) -> None:
         pats.append("runs/*/adapter_best.pt")
     if args.meshes:
         pats.append("results/*/meshes")
+    if args.figures:
+        pats.append("results/figures")
     # tar on the cluster, untar here: works with macOS's own rsync/openrsync quirks out of the way
     script = c.in_repo("shopt -s nullglob; files=(" + " ".join(pats) + "); "
                        '[ ${#files[@]} -gt 0 ] && tar czf - "${files[@]}"')
@@ -466,6 +469,8 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("fetch", help="results and training curves back to the Mac")
     p.add_argument("--adapters", action="store_true", help="also the best adapters (tens to hundreds of MB each)")
     p.add_argument("--meshes", action="store_true", help="also the generated test meshes")
+    p.add_argument("--figures", action="store_true",
+                   help="also results/figures (dataset garments: for the paper only, never git or a release)")
     p.set_defaults(fn=cmd_fetch)
 
     args = ap.parse_args(argv)

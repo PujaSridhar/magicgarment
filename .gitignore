@@ -1,6 +1,7 @@
 # The dataset and anything made from it never leave the cluster (MagicGarment licence: no redistribution)
 data/
 results/*/meshes/
+results/figures/
 # models, runs and logs are big or private
 models/
 third_party/
