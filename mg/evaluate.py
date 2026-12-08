@@ -3,6 +3,8 @@
     python -m mg.evaluate --pred results/zeroshot
     python -m mg.evaluate --pred results/lora_main
     python -m mg.evaluate --compare results/zeroshot results/lora_main      # -> results/comparison.md
+    python -m mg.evaluate --compare results/zeroshot results/lora_main --bootstrap   # + results/significance.md
+    python -m mg.evaluate --seeds results/lora_main results/lora_main_s1 results/lora_main_s2   # -> results/seeds.md
 
 Per garment, both meshes go to the unit cube (longest side 1) and are scored twice:
   "raw":     no alignment; the fine-tuned model is trained in the ground-truth frame, so this is the strict number
@@ -114,6 +116,64 @@ def markdown(name, summ):
     return "\n".join(lines) + "\n"
 
 
+STAT_KEYS = ["aligned/cd_l1", "aligned/fscore@0.01", "aligned/fscore@0.02", "raw/cd_l1", "raw/fscore@0.01",
+             "measure/volume_abs_err", "measure/width_curve_l1"]
+
+
+def significance(dirs, n_boot=None):
+    """Paired bootstrap CIs and sign-flip p-values: every run against the first (the baseline)."""
+    from .stats import N_BOOT, paired_stats
+    n_boot = n_boot or N_BOOT
+    base = Path(dirs[0]).name
+    base_rows = read_json(Path(dirs[0]) / "metrics.json")["rows"]
+    lines = ["# Significance", "",
+             f"Paired over the test garments both runs scored. 95% bootstrap intervals ({n_boot} resamples, seed 0); "
+             "p from a two-sided paired sign-flip test. 'wins' = share of garments where the run beats the baseline.", ""]
+    out = {}
+    for d in dirs[1:]:
+        name = Path(d).name
+        rows = read_json(Path(d) / "metrics.json")["rows"]
+        lines += [f"## {name} vs {base}", "",
+                  f"| metric | n | {base} | {name} | difference | p | wins |", "|---" * 7 + "|"]
+        out[name] = []
+        for k in STAT_KEYS:
+            st = paired_stats(base_rows, rows, k, n_boot=n_boot)
+            out[name].append(st)
+            if "diff" not in st:
+                lines.append(f"| {k} | {st['n']} | | | | | |")
+                continue
+            short = k.split("/")[-1] if k.startswith(("aligned", "raw")) else k
+            f = lambda v: fmt(v, short)
+            ci = lambda c: f"[{f(c[0])}, {f(c[1])}]"
+            lines.append(f"| {k} | {st['n']} | {f(st['mean_a'])} {ci(st['ci_a'])} | {f(st['mean_b'])} {ci(st['ci_b'])} | "
+                         f"{f(st['diff'])} {ci(st['ci_diff'])} | {st['p']:.4f} | {st['b_better_frac']:.0%} |")
+        lines.append("")
+    root = Path(dirs[0]).parent
+    write_json(root / "significance.json", out)
+    (root / "significance.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    log(f"done: {root / 'significance.md'}")
+
+
+def seed_table(dirs):
+    """Mean ± std over runs that differ only in training seed."""
+    from .stats import seed_spread
+    summs = [read_json(Path(d) / "metrics.json")["summary"]["overall"] for d in dirs]
+    lines = ["# Over training seeds", "", "Runs: " + ", ".join(Path(d).name for d in dirs), "",
+             "| metric | mean ± std |", "|---|---|"]
+    for k in STAT_KEYS:
+        vals = [s[k] for s in summs if s.get(k) is not None]
+        if not vals:
+            continue
+        m, sd = seed_spread(vals)
+        short = k.split("/")[-1] if k.startswith(("aligned", "raw")) else k
+        lines.append(f"| {k} | {fmt(m, short)} ± {fmt(sd, short)} |")
+    out = Path(dirs[0]).parent / "seeds.md"
+    out.write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    log(f"done: {out}")
+
+
 def compare_runs(dirs):
     runs = [(Path(d).name, read_json(Path(d) / "metrics.json")["summary"]) for d in dirs]
     keys = ["aligned/cd_l1", "aligned/cd_l2", "aligned/fscore@0.01", "aligned/fscore@0.02", "aligned/fscore@0.05",
@@ -140,13 +200,21 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--pred", help="results/<name> with meshes/ from infer.py")
     ap.add_argument("--compare", nargs="+")
+    ap.add_argument("--bootstrap", action="store_true", help="with --compare: CIs and paired tests vs the first run")
+    ap.add_argument("--n_boot", type=int, default=None)
+    ap.add_argument("--seeds", nargs="+", help="runs that differ only in training seed: mean ± std")
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--split", default="test")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None)
     args = ap.parse_args(argv)
+    if args.seeds:
+        return seed_table(args.seeds)
     if args.compare:
-        return compare_runs(args.compare)
+        compare_runs(args.compare)
+        if args.bootstrap:
+            significance(args.compare, args.n_boot)
+        return
     cfg = load_yaml(args.config)
     prepared = prepared_dir(cfg)
     pred_dir = Path(args.pred)

@@ -1,0 +1,76 @@
+"""CPU checks for the paired bootstrap and the significance report."""
+
+import json
+
+import numpy as np
+
+from mg import evaluate
+from mg.stats import bootstrap_ci, paired_stats, paired_values, seed_spread, sign_flip_p
+
+
+def _rows(vals, key="aligned/fscore@0.01", empty=()):
+    return [{"uid": f"g{i}", "category": "skirt", key: v, **({"empty": True} if i in empty else {})}
+            for i, v in enumerate(vals)]
+
+
+def test_ci_covers_mean_and_repeats():
+    x = np.random.default_rng(1).normal(0.5, 0.1, 150)
+    lo, hi = bootstrap_ci(x)
+    assert lo < x.mean() < hi and hi - lo < 0.05
+    assert (lo, hi) == bootstrap_ci(x)          # fixed seed: same numbers every time
+
+
+def test_sign_flip_detects_shift_and_not_noise():
+    rng = np.random.default_rng(2)
+    assert sign_flip_p(rng.normal(0.05, 0.05, 150)) < 0.001
+    assert sign_flip_p(rng.normal(0.0, 0.05, 150)) > 0.01
+
+
+def test_pairing_matches_uids_and_counts_empty_as_zero_f():
+    a = _rows([0.5, 0.6, 0.7])
+    b = list(reversed(_rows([0.9, 0.9, 0.9], empty=(2,))))
+    xa, xb = paired_values(a, b, "aligned/fscore@0.01")
+    assert xa.tolist() == [0.5, 0.6, 0.7] and xb.tolist() == [0.9, 0.9, 0.0]
+    # Chamfer of an empty prediction is left out, not zero
+    ca = _rows([0.01, 0.02, 0.03], key="aligned/cd_l1")
+    cb = _rows([0.01, 0.01, 0.01], key="aligned/cd_l1", empty=(0,))
+    xa, xb = paired_values(ca, cb, "aligned/cd_l1")
+    assert len(xa) == 2
+
+
+def test_direction_of_wins():
+    a = _rows([0.02] * 10, key="aligned/cd_l1")
+    b = _rows([0.01] * 9 + [0.03], key="aligned/cd_l1")
+    st = paired_stats(a, b, "aligned/cd_l1", n_boot=500)
+    assert abs(st["b_better_frac"] - 0.9) < 1e-9 and st["diff"] < 0
+
+
+def test_seed_spread():
+    m, sd = seed_spread([1.0, 2.0, 3.0])
+    assert m == 2.0 and abs(sd - 1.0) < 1e-12
+
+
+def test_compare_with_bootstrap_writes_report(tmp_path):
+    rng = np.random.default_rng(3)
+    for name, shift in [("zeroshot", 0.0), ("lora_main", 0.05)]:
+        rows = []
+        for i in range(40):
+            r = {"uid": f"g{i}", "category": "skirt" if i % 2 else "dress"}
+            for tag in ("raw", "aligned"):
+                r.update({f"{tag}/cd_l1": 0.012 - shift / 10 + rng.normal(0, 0.001), f"{tag}/cd_l2": 0.001,
+                          f"{tag}/fscore@0.01": 0.6 + shift + rng.normal(0, 0.02),
+                          f"{tag}/fscore@0.02": 0.8, f"{tag}/fscore@0.05": 0.95})
+            r["measure/volume_abs_err"] = 0.1
+            r["measure/width_curve_l1"] = 0.1
+            rows.append(r)
+        d = tmp_path / name
+        d.mkdir()
+        (d / "metrics.json").write_text(json.dumps({"summary": evaluate.summarize(rows), "rows": rows}))
+    evaluate.main(["--compare", str(tmp_path / "zeroshot"), str(tmp_path / "lora_main"), "--bootstrap", "--n_boot", "500"])
+    md = (tmp_path / "significance.md").read_text()
+    assert "lora_main vs zeroshot" in md and "aligned/fscore@0.01" in md
+    sig = json.loads((tmp_path / "significance.json").read_text())
+    f = next(s for s in sig["lora_main"] if s["key"] == "aligned/fscore@0.01")
+    assert f["p"] < 0.01 and f["ci_diff"][0] > 0
+    evaluate.main(["--seeds", str(tmp_path / "zeroshot"), str(tmp_path / "lora_main")])
+    assert "±" in (tmp_path / "seeds.md").read_text()

@@ -57,6 +57,22 @@ surface detail moves little; the biggest gains are on the types the base model h
 0.35 → 0.47, short trousers 0.44 → 0.59 F-score@0.01), while hoodies and long dresses lose a little.
 A 600-step pilot already got most of the profile gain but lost fine detail; the long run recovered it.
 
+### Error bars (for the paper)
+
+The table above is one training run. Two more runs that differ only in the training seed, and a paired test on
+the same 153 garments, turn it into numbers with error bars:
+
+    python3 scripts/rutgers.py submit main_s1      # train_main.yaml with seed 1, then the test set
+    python3 scripts/rutgers.py submit main_s2      # seed 2
+    python3 scripts/rutgers.py fetch
+    python -m mg.evaluate --compare results/zeroshot results/lora_main results/lora_main_s1 results/lora_main_s2 --bootstrap
+    python -m mg.evaluate --seeds results/lora_main results/lora_main_s1 results/lora_main_s2
+
+`--bootstrap` writes `results/significance.md`: each run against the first, with 95% bootstrap intervals on each
+mean and on the per-garment difference, a paired sign-flip p-value and the share of garments that improve
+(`mg/stats.py`, numpy only, fixed seed). `--seeds` writes `results/seeds.md`: mean ± std over the three runs.
+Both run on the Mac from the fetched `metrics.json` files; nothing from the dataset is needed.
+
 ## Licences
 
 * **MagicGarment**: research licence, non-commercial, no redistribution of the data or anything modified from it,
