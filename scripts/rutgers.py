@@ -387,8 +387,8 @@ def cmd_fetch(c: Cluster, args) -> None:
         pats.append("runs/*/adapter_best.pt")
     if args.meshes:
         pats.append("results/*/meshes")
-    if args.figures:
-        pats.append("results/figures")
+    if args.figures:   # the .json is already in results/*/*.json; naming a file twice makes tar store a hardlink
+        pats += ["results/figures/*.png", "results/figures/*.pdf"]
     # tar on the cluster, untar here: works with macOS's own rsync/openrsync quirks out of the way
     script = c.in_repo("shopt -s nullglob; files=(" + " ".join(pats) + "); "
                        '[ ${#files[@]} -gt 0 ] && tar czf - "${files[@]}"')
