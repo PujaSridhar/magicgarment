@@ -131,6 +131,7 @@ Predictions are rigidly aligned to the ground truth and rendered from the same c
 \end{figure}
 
 \subsection{Metrics}
+\label{sec:metrics}
 Both meshes are scaled to the unit cube (longest side 1) and sampled with 200k points. We report Chamfer
 distance (L1, $\times 1000$) and F-score~\cite{tatarchenko} at thresholds 0.01, 0.02 and 0.05, twice:
 \emph{raw}, as generated, and \emph{aligned}, after the best of the 24 axis rotations followed by rigid
@@ -164,6 +165,7 @@ Table~\ref{tab:main} compares the zero-shot model and our adapted model on the s
 
 \begin{table*}[t]
 \centering\small
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccccc}
 \toprule
  & zero-shot & ours & difference & $p$ & ours better & ours, 3 seeds & VAE floor \\
@@ -176,12 +178,12 @@ F@0.01 aligned $\uparrow$ & 0.579 {\scriptsize[0.551, 0.606]} & 0.595 {\scriptsi
 width curve err.\ $\downarrow$ & 0.030 {\scriptsize[0.023, 0.037]} & 0.030 {\scriptsize[0.025, 0.036]} & 0.000 {\scriptsize[$-0.006$, 0.006]} & 0.91 & 32\% & $0.030 \pm 0.000$ & -- \\
 width/length err.\ $\downarrow$ & 0.028 {\scriptsize[0.021, 0.037]} & 0.028 {\scriptsize[0.022, 0.034]} & $-0.001$ {\scriptsize[$-0.009$, 0.007]} & 0.89 & 44\% & $0.028 \pm 0.000$ & -- \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \caption{153 test garments, one view each. Means with 95\% bootstrap intervals for zero-shot and our first
 training seed; the difference is ours minus zero-shot, paired per garment; $p$ from a paired sign-flip test;
 ``ours better'' is the share of garments that improve. ``Ours, 3 seeds'' is the mean $\pm$ standard deviation over
 three training seeds. Chamfer $\times 1000$ in the unit cube. Width measures are normalised by garment length
-(Section~\ref{sec:method}); the reference-width ratios are discussed in the text. The VAE floor is measured on 40
+(Section~\ref{sec:metrics}); the reference-width ratios are discussed in the text. The VAE floor is measured on 40
 test garments.}
 \label{tab:main}
 \end{table*}
@@ -215,7 +217,7 @@ but it does not make its proportions more accurate.
 
 \subsection{Per-category results}
 Table~\ref{tab:cat} lists aligned F-score@0.01 per garment type. The largest gains are on the types the base
-model handles worst, short skirts and short trousers, while hoodies and long dresses lose. With 2 to 17
+model handles worst, short skirts and short trousers, while long-sleeve and sleeveless hoodies and long-sleeve dresses lose. With 2 to 17
 garments per type these differences are not individually reliable. Hoodies have hoods, cuffs and pockets, thin
 parts where fine detail dominates F-score@0.01, and fine detail is the one aspect adaptation does not improve
 overall (Table~\ref{tab:main}); we have not verified this per garment.
