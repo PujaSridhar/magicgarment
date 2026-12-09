@@ -10,7 +10,7 @@
 \raggedbottom   % let a column end short instead of stretching the space between paragraphs and headings
 
 \title{Placement, Not Proportions: What LoRA Adaptation Changes\\in Image-to-3D Garment Reconstruction}
-\author{Puja Sridhar\\ \todo{affiliation and email}}
+\author{Puja Sridhar\\ Independent Researcher\\ \texttt{pujasridhar28@gmail.com}}
 \date{}
 
 \begin{document}
@@ -277,7 +277,7 @@ We use one input view per garment and one split of our own; the benchmark's spli
 garments and 2 to 17 per type, per-type conclusions are weak. We adapt and compare a single base model; other
 image-to-3D models such as TRELLIS~\cite{trellis} may respond differently to adaptation. The VAE is
 frozen, so fine detail is bounded by its floor. Our measurements stand in for body-relative measurements and use
-the garment's own length or reference width, which for tops includes ease. \todo{anything else you want to own up to}
+the garment's own length or reference width, which for tops includes ease. Finally, we evaluate on a single dataset of standalone garments, without people, and report no perceptual or user study.
 
 \section{Conclusion}
 A small LoRA adapter reliably teaches a general image-to-3D model where a garment sits and how large it is,
