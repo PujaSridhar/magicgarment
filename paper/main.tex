@@ -20,15 +20,16 @@ to garments actually changes. We adapt Hunyuan3D-2.1~\cite{hunyuan3d21}, a 3.3B-
 model, to standalone garments from the MagicGarment benchmark~\cite{magicgarment} with standard low-rank
 adapters~\cite{lora}, and evaluate it on 153 held-out garments with geometric metrics, scale-free garment
 measurements and paired significance tests. Adaptation reliably teaches the model where and how large a garment
-is: Chamfer distance on the raw output falls from 29.5 to 15.8 and improves on 93\% of garments. After rigid
-alignment the gain is smaller but significant (Chamfer 13.5 to 11.9, $p = 0.002$; F-score@0.02 0.798 to 0.837,
-$p < 0.001$), while fine detail (F-score@0.01) does not change significantly. We also find that a common way of
+is: Chamfer distance on the raw output falls from 29.5 to $15.8 \pm 0.1$ over three training seeds and improves
+on 93\% of garments. After rigid alignment the gain is smaller but significant (Chamfer 13.5 to $11.8 \pm 0.1$;
+F-score@0.02 0.798 to $0.837 \pm 0.002$, $p < 0.001$ for every seed), while fine detail (F-score@0.01) does not
+change significantly. We also find that a common way of
 measuring garment proportions, widths divided by the garment's narrowest torso width, breaks on halter and
 cut-out garments, where that width is a strap: a handful of such garments dominate its mean and can make either
-model look far worse than it is. \todo{one sentence on what the length-normalised width curve shows once the
-re-score is back.} We argue that garment adaptation should be judged with paired, per-garment statistics and
+model look far worse than it is, and makes its mean vary threefold between training seeds. Measured by garment
+length instead, proportions are no more accurate after adaptation: the mean error is unchanged and the median is
+slightly worse. We argue that garment adaptation should be judged with paired, per-garment statistics and
 measurements that cannot divide by near-zero widths, not mean geometric scores alone.
-\todo{update with mean $\pm$ std over 3 seeds}
 \end{abstract}
 
 \section{Introduction}
@@ -79,6 +80,7 @@ datasets. We apply it unchanged to the shape transformer of Hunyuan3D-2.1, and a
 adaptation does and does not change about garment shape.
 
 \section{Method}
+\label{sec:method}
 \subsection{Base model}
 Hunyuan3D-2.1~\cite{hunyuan3d21} generates a shape in two stages. A VAE encodes a point sample of a closed surface
 into a set of latent tokens and decodes latents into an occupancy-style field, from which marching
@@ -138,31 +140,35 @@ decoding the ground truth with the frozen VAE. We measure this on 40 test garmen
 \subsection{Statistics}
 Both models are scored on the same 153 garments, so we compare them per garment. For each metric we report 95\%
 bootstrap intervals (10,000 resamples of garments) on each model's mean and on the mean paired difference, a
-two-sided paired sign-flip permutation test, and the share of garments on which the adapted model is better.
-\todo{and mean $\pm$ std over three training seeds once the seed runs are in.}
+two-sided paired sign-flip permutation test, the share of garments on which the adapted model is better, and
+medians with bootstrap intervals, since a mean can move on a few garments. We train the adapted model with three
+seeds and report the mean $\pm$ standard deviation of each metric over them; the paired tests are run for every
+seed, and Table~\ref{tab:main} shows the first.
 
 \subsection{Main results}
 Table~\ref{tab:main} compares the zero-shot model and our adapted model on the same split, view and code.
 
 \begin{table*}[t]
 \centering\small
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccccc}
 \toprule
- & zero-shot & ours & difference & $p$ & ours better & VAE floor \\
+ & zero-shot & ours & difference & $p$ & ours better & ours, 3 seeds & VAE floor \\
 \midrule
-CD-L1 raw $\downarrow$ & 29.53 {\scriptsize[26.76, 32.65]} & \textbf{15.83} {\scriptsize[14.32, 17.53]} & $-13.70$ {\scriptsize[$-15.99$, $-11.59$]} & $<0.001$ & 93\% & -- \\
-F@0.01 raw $\uparrow$ & 0.330 {\scriptsize[0.308, 0.353]} & \textbf{0.505} {\scriptsize[0.478, 0.532]} & $+0.175$ {\scriptsize[0.153, 0.197]} & $<0.001$ & 91\% & -- \\
-CD-L1 aligned $\downarrow$ & 13.48 {\scriptsize[12.14, 15.06]} & \textbf{11.90} {\scriptsize[11.07, 12.80]} & $-1.58$ {\scriptsize[$-2.83$, $-0.55$]} & 0.002 & 56\% & 8.25 \\
-F@0.02 aligned $\uparrow$ & 0.798 {\scriptsize[0.771, 0.823]} & \textbf{0.837} {\scriptsize[0.816, 0.856]} & $+0.039$ {\scriptsize[0.021, 0.058]} & $<0.001$ & 63\% & 0.994 \\
-F@0.01 aligned $\uparrow$ & 0.579 {\scriptsize[0.551, 0.606]} & 0.595 {\scriptsize[0.574, 0.615]} & $+0.016$ {\scriptsize[$-0.002$, 0.033]} & 0.088 & 52\% & 0.841 \\
-width curve err.\ $\downarrow$ & 0.226 {\scriptsize[0.064, 0.536]} & 0.103 {\scriptsize[0.075, 0.138]} & $-0.123$ {\scriptsize[$-0.430$, 0.043]} & 0.99 & 39\% & -- \\
-volume err.\ $\downarrow$ & 0.345 {\scriptsize[0.072, 0.873]} & 0.120 {\scriptsize[0.077, 0.176]} & $-0.225$ {\scriptsize[$-0.756$, 0.061]} & 0.91 & 45\% & -- \\
+CD-L1 raw $\downarrow$ & 29.53 {\scriptsize[26.76, 32.65]} & \textbf{15.83} {\scriptsize[14.32, 17.53]} & $-13.70$ {\scriptsize[$-15.99$, $-11.59$]} & $<0.001$ & 93\% & $15.80 \pm 0.10$ & -- \\
+F@0.01 raw $\uparrow$ & 0.330 {\scriptsize[0.308, 0.353]} & \textbf{0.505} {\scriptsize[0.478, 0.532]} & $+0.175$ {\scriptsize[0.153, 0.197]} & $<0.001$ & 91\% & $0.504 \pm 0.002$ & -- \\
+CD-L1 aligned $\downarrow$ & 13.48 {\scriptsize[12.14, 15.06]} & \textbf{11.90} {\scriptsize[11.07, 12.80]} & $-1.58$ {\scriptsize[$-2.83$, $-0.55$]} & 0.002 & 56\% & $11.82 \pm 0.08$ & 8.25 \\
+F@0.02 aligned $\uparrow$ & 0.798 {\scriptsize[0.771, 0.823]} & \textbf{0.837} {\scriptsize[0.816, 0.856]} & $+0.039$ {\scriptsize[0.021, 0.058]} & $<0.001$ & 63\% & $0.837 \pm 0.002$ & 0.994 \\
+F@0.01 aligned $\uparrow$ & 0.579 {\scriptsize[0.551, 0.606]} & 0.595 {\scriptsize[0.574, 0.615]} & $+0.016$ {\scriptsize[$-0.002$, 0.033]} & 0.088 & 52\% & $0.594 \pm 0.003$ & 0.841 \\
+width curve err.\ $\downarrow$ & 0.030 {\scriptsize[0.023, 0.037]} & 0.030 {\scriptsize[0.025, 0.036]} & 0.000 {\scriptsize[$-0.006$, 0.006]} & 0.91 & 32\% & $0.030 \pm 0.000$ & -- \\
+width/length err.\ $\downarrow$ & 0.028 {\scriptsize[0.021, 0.037]} & 0.028 {\scriptsize[0.022, 0.034]} & $-0.001$ {\scriptsize[$-0.009$, 0.007]} & 0.89 & 44\% & $0.028 \pm 0.000$ & -- \\
 \bottomrule
 \end{tabular}
-\caption{153 test garments, one view each, one training seed. Means with 95\% bootstrap intervals; the difference
-is ours minus zero-shot, paired per garment; $p$ from a paired sign-flip test; ``ours better'' is the share of
-garments that improve. Chamfer $\times 1000$ in the unit cube. The VAE floor is measured on 40 test garments.
-\todo{seeds}}
+\caption{153 test garments, one view each. Means with 95\% bootstrap intervals for zero-shot and our first
+training seed; the difference is ours minus zero-shot, paired per garment; $p$ from a paired sign-flip test;
+``ours better'' is the share of garments that improve. ``Ours, 3 seeds'' is the mean $\pm$ standard deviation over
+three training seeds. Chamfer $\times 1000$ in the unit cube. Width measures are normalised by garment length
+(Section~\ref{sec:method}); the reference-width ratios are discussed in the text. The VAE floor is measured on 40
+test garments.}
 \label{tab:main}
 \end{table*}
 
@@ -182,9 +188,16 @@ width curve is better on only 39\% of garments. Inspecting the garments behind t
 why: they are halters and cut-outs whose reference band is a strap. On the halter coat ns\_coat\_233 the
 zero-shot width-curve error is 22.5, about 200 times the typical value, although its mesh is visually as close
 to the ground truth as ours and has the higher F-score@0.01; the same artifact hits our model on other garments.
-These ratios therefore measure the reference band more than the garment. \todo{report the length-normalised width
-curve and width-to-length error from results/significance.md after the re-score (means, medians, $p$, share
-better), and replace the two ratio rows in Table~\ref{tab:main} with them or keep them with a footnote.}
+These ratios therefore measure the reference band more than the garment, and they are unstable even for one
+model: the mean ratio width-curve error of our three seeds is 0.103, 0.248 and 0.104 ($0.152 \pm 0.084$), because
+a strap-thin band appears in a different few predictions each time.
+
+Normalised by garment length instead, the same width curve has a seed spread below 0.001, and it tells a
+different story (Table~\ref{tab:main}). The mean error is 0.030 for both models ($p = 0.91$), the width-to-length
+error is 0.028 for both ($p = 0.89$), and this holds for every seed. The median width-curve error is slightly
+\emph{worse} after adaptation (0.016 to 0.021, paired median difference $+0.004$ [0.003, 0.006]), and the adapted
+model is better on only 32\% of garments. Adaptation moves the garment into place and tightens its coarse shape,
+but it does not make its proportions more accurate.
 
 \subsection{Per-category results}
 Table~\ref{tab:cat} lists aligned F-score@0.01 per garment type. The largest gains are on the types the base
@@ -223,7 +236,7 @@ two-piece set & 17 & \textbf{0.590} & 0.550 & 0.585 \\
 
 \subsection{Training length}
 A 600-step pilot (rank 32, attention layers only) already moved garments into the right frame (raw Chamfer 29.53
-to 19.84) and lowered the mean reference-ratio width-curve error as much as the full run (0.100 vs.\ 0.103, on the unreliable reference-ratio version; \todo{update with the length-normalised curve}), but it lost fine
+to 19.84) and, like the full run, left the length-normalised width curve unchanged (0.032 vs.\ 0.030 zero-shot, $p = 0.56$), but it lost fine
 detail: aligned F-score@0.01 fell from 0.579 to 0.555, a significant drop ($p = 0.012$). The 8,000-step run
 with rank 64 on attention and MLP layers recovered the detail and added the aligned gains. Placement is learned
 quickly; detail is where longer training pays. \todo{the pilot changes rank, targets and length at once; say so,
@@ -248,7 +261,8 @@ median difference, and the one where our model is worse by the most.
 \centering
 \IfFileExists{qualitative.png}{\includegraphics[width=0.9\linewidth]{qualitative.png}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{2em}\todo{upload qualitative.png from results/figures}\vspace{2em}}}}
 \caption{Input view, zero-shot Hunyuan3D-2.1, ours and ground truth for five MagicGarment~\cite{magicgarment} test
-garments: \todo{name each sample (type and id) from the regenerated results/figures/qualitative.json}. Rows 1--2:
+garments, top to bottom: ls\_coat\_052\_01 (long-sleeve coat), s\_skirt\_042 (short skirt), ss\_hoodie\_092
+(short-sleeve hoodie), l\_skirt\_096 (long skirt) and two\_piece\_set\_067 (two-piece set). Rows 1--2:
 largest improvements; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
 Predictions are rigidly aligned to the ground truth and rendered from the same camera.}
 \label{fig:qual}
@@ -263,7 +277,8 @@ the garment's own length or reference width, which for tops includes ease. \todo
 \section{Conclusion}
 A small LoRA adapter reliably teaches a general image-to-3D model where a garment sits and how large it is,
 and modestly improves its coarse shape. Its apparent large gain in proportions comes from a width ratio that
-blows up on halter and cut-out garments; \todo{what the length-normalised curve shows}. Paired, per-garment
+blows up on halter and cut-out garments; measured against garment length, proportions are no more accurate than
+zero-shot, for all three training seeds. Paired, per-garment
 statistics and measurements that cannot divide by a strap are what expose this, and we recommend both for
 evaluating garment adaptation. \todo{one line on future work: unfreezing the VAE, multi-view input.}
 
