@@ -95,9 +95,27 @@ def pick(rows_a: list[dict], rows_b: list[dict], n_fixed: int = 2, n_typical: in
     return chosen
 
 
-def _label(img, text: str):
+def _font(size: int):
+    """A real font at a readable size; PIL's built-in bitmap font is ~10 px and unreadable once the figure is scaled."""
+    from PIL import ImageFont
+    for name in ("DejaVuSans.ttf", "Arial.ttf", "Helvetica.ttc", "LiberationSans-Regular.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            pass
+    try:
+        return ImageFont.load_default(size=size)   # Pillow >= 10.1
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _label(img, text: str, size: int):
+    """Centre a column heading in the strip."""
     from PIL import ImageDraw
-    ImageDraw.Draw(img).text((8, 6), text, fill=(40, 40, 40))
+    d = ImageDraw.Draw(img)
+    f = _font(size)
+    x0, y0, x1, y1 = d.textbbox((0, 0), text, font=f)
+    d.text(((img.width - (x1 - x0)) / 2, (img.height - (y1 - y0)) / 2 - y0), text, fill=(20, 20, 20), font=f)
     return img
 
 
@@ -124,8 +142,10 @@ def main(argv=None):
     else:
         chosen = pick(rows[0], rows[1])
 
-    header = [_label(Image.new("RGB", (TILE, 26), "white"), t)
-              for t in ("input view", "zero-shot", "fine-tuned (ours)", "ground truth")]
+    # Large column headings only; the caption names each row's garment (its id would be unreadable in the image).
+    fs = max(18, TILE // 11)
+    header = [_label(Image.new("RGB", (TILE, int(fs * 1.8)), "white"), t, fs)
+              for t in ("input view", "zero-shot", "ours", "ground truth")]
     lines = [np.concatenate([np.asarray(h) for h in header], 1)]
     for c in chosen:
         uid = c["uid"]
@@ -145,10 +165,7 @@ def main(argv=None):
             pts, _ = geo.surface_points(mesh, args.points, seed=0)
             tiles.append(render_points(geo.align(pts, gt, "rot24+icp")))
         tiles.append(render_points(geo.unit_cube(gt), color=(150, 150, 150)))
-        row = np.concatenate(tiles, 1)
-        tag = Image.fromarray(row)
-        _label(tag, f"{c['category']}  {uid}")
-        lines.append(np.asarray(tag))
+        lines.append(np.concatenate(tiles, 1))
         log(f"{uid} ({c['category']}): {c['reason']}")
 
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
