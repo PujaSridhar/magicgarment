@@ -116,6 +116,18 @@ At test time we generate from one fixed view per garment (the first, usually fro
 guidance scale 5.0 and a $384^3$ octree, using the same settings and seed for the zero-shot model and ours.
 
 \section{Experiments}
+
+\begin{figure}[t]
+\centering
+\IfFileExists{qualitative.png}{\includegraphics[width=\linewidth]{qualitative.png}}{\fbox{\parbox{0.95\linewidth}{\centering\vspace{2em}\todo{upload qualitative.png from results/figures}\vspace{2em}}}}
+\caption{Input view, zero-shot Hunyuan3D-2.1, ours and ground truth for five MagicGarment~\cite{magicgarment} test
+garments, top to bottom: ls\_coat\_052\_01 (long-sleeve coat), s\_skirt\_042 (short skirt), ss\_hoodie\_092
+(short-sleeve hoodie), l\_skirt\_096 (long skirt) and two\_piece\_set\_067 (two-piece set). Rows 1--2:
+largest improvements; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
+Predictions are rigidly aligned to the ground truth and rendered from the same camera.}
+\label{fig:qual}
+\end{figure}
+
 \subsection{Metrics}
 Both meshes are scaled to the unit cube (longest side 1) and sampled with 200k points. We report Chamfer
 distance (L1, $\times 1000$) and F-score~\cite{tatarchenko} at thresholds 0.01, 0.02 and 0.05, twice:
@@ -256,17 +268,6 @@ baseline if there is time.}
 Figure~\ref{fig:qual} shows five test garments chosen by rule rather than by hand, by the paired difference in
 length-normalised width-curve error, one garment per type: the two that adaptation improves most, two near the
 median difference, and the one where our model is worse by the most.
-
-\begin{figure*}[t]
-\centering
-\IfFileExists{qualitative.png}{\includegraphics[width=0.9\linewidth]{qualitative.png}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{2em}\todo{upload qualitative.png from results/figures}\vspace{2em}}}}
-\caption{Input view, zero-shot Hunyuan3D-2.1, ours and ground truth for five MagicGarment~\cite{magicgarment} test
-garments, top to bottom: ls\_coat\_052\_01 (long-sleeve coat), s\_skirt\_042 (short skirt), ss\_hoodie\_092
-(short-sleeve hoodie), l\_skirt\_096 (long skirt) and two\_piece\_set\_067 (two-piece set). Rows 1--2:
-largest improvements; rows 3--4: typical garments; row 5: the garment where adaptation hurts most.
-Predictions are rigidly aligned to the ground truth and rendered from the same camera.}
-\label{fig:qual}
-\end{figure*}
 
 \section{Limitations}
 We use one input view per garment and one split of our own; the benchmark's split is not public. With 153 test
