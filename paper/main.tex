@@ -98,8 +98,8 @@ latent draws per garment with the frozen VAE. Ground truth for evaluation is alw
 (200k points), never the shell. Input images are the dataset's own renders at $512\times512$ with the background
 removed; we keep up to 24 views per garment.
 
-We split by garment, 80/10/10, stratified by type (the benchmark's split is not released), giving 153 test
-garments. \todo{train/val counts from splits.json}
+We split by garment, 80/10/10, stratified by type (the benchmark's split is not released), giving 1,213
+training, 152 validation and 153 test garments.
 
 \subsection{LoRA fine-tuning}
 We insert LoRA adapters of rank 64 ($\alpha = 64$) into the query, key, value and output projections of both
@@ -148,8 +148,8 @@ call these the \emph{length-normalised width curve} and \emph{width-to-length ra
 scale-free; we report their absolute error against the ground truth.
 
 \paragraph{The VAE floor.} Since we adapt only the generator, no adapted model can beat the error of encoding and
-decoding the ground truth with the frozen VAE. We measure this on 40 test garments.
-\todo{rerun the floor on all 153 if time allows, or explain the subset.}
+decoding the ground truth with the frozen VAE. We measure this on the first 40 garments of the test split; it
+serves as a reference level for what the decoder allows, not as a paired comparison.
 
 \subsection{Statistics}
 Both models are scored on the same 153 garments, so we compare them per garment. For each metric we report 95\%
@@ -216,8 +216,9 @@ but it does not make its proportions more accurate.
 \subsection{Per-category results}
 Table~\ref{tab:cat} lists aligned F-score@0.01 per garment type. The largest gains are on the types the base
 model handles worst, short skirts and short trousers, while hoodies and long dresses lose. With 2 to 17
-garments per type these differences are not individually reliable. \todo{a sentence on why hoodies might lose,
-after looking at a few of them.}
+garments per type these differences are not individually reliable. Hoodies have hoods, cuffs and pockets, thin
+parts where fine detail dominates F-score@0.01, and fine detail is the one aspect adaptation does not improve
+overall (Table~\ref{tab:main}); we have not verified this per garment.
 
 \begin{table}[t]
 \centering\small
@@ -244,7 +245,8 @@ three-piece set & 2 & \textbf{0.629} & 0.596 & 0.598 \\
 two-piece set & 17 & \textbf{0.590} & 0.550 & 0.585 \\
 \bottomrule
 \end{tabular}
-\caption{Aligned F-score@0.01 per garment type. \todo{check the type names: are ls/ns/ss long-sleeve, no-sleeve and short-sleeve?}}
+\caption{Aligned F-score@0.01 per garment type. Type names expand the dataset's category codes (ls, ns and ss:
+long-sleeve, sleeveless and short-sleeve; l and s: long and short).}
 \label{tab:cat}
 \end{table}
 
@@ -253,8 +255,8 @@ A 600-step pilot (rank 32, attention layers only) already moved garments into th
 to 19.84) and, like the full run, left the length-normalised width curve unchanged (0.032 vs.\ 0.030 zero-shot, $p = 0.56$), but it lost fine
 detail: aligned F-score@0.01 fell from 0.579 to 0.555, a significant drop ($p = 0.012$). The 8,000-step run
 with rank 64 on attention and MLP layers recovered the detail and added the aligned gains. Placement is learned
-quickly; detail is where longer training pays. \todo{the pilot changes rank, targets and length at once; say so,
-or run one ablation that changes only one.}
+quickly; detail is where longer training pays, although the pilot also differs in rank and adapted layers, so
+this comparison does not isolate training length.
 
 \subsection{Relation to MagicGarment's adapted baseline}
 \label{sec:magicgarment}
@@ -263,8 +265,7 @@ with pretrained grounding and segmentation models, and it trains a LoRA variant 
 the flow timestep and by routing statistics, for 700K steps. Our adaptation is deliberately simpler: standard
 LoRA on the shape transformer, the dataset's own garment masks, and 8,000 steps. Their split, normalisation and
 Chamfer scaling are not released, so the two sets of numbers cannot be compared directly; we report zero-shot and
-adapted models on the same split and code instead. \todo{add TRELLIS~\cite{trellis} zero-shot as a second
-baseline if there is time.}
+adapted models on the same split and code instead.
 
 \subsection{Qualitative results}
 Figure~\ref{fig:qual} shows five test garments chosen by rule rather than by hand, by the paired difference in
@@ -273,7 +274,8 @@ median difference, and the one where our model is worse by the most.
 
 \section{Limitations}
 We use one input view per garment and one split of our own; the benchmark's split is not public. With 153 test
-garments and 2 to 17 per type, per-type conclusions are weak. The VAE is
+garments and 2 to 17 per type, per-type conclusions are weak. We adapt and compare a single base model; other
+image-to-3D models such as TRELLIS~\cite{trellis} may respond differently to adaptation. The VAE is
 frozen, so fine detail is bounded by its floor. Our measurements stand in for body-relative measurements and use
 the garment's own length or reference width, which for tops includes ease. \todo{anything else you want to own up to}
 
@@ -287,7 +289,7 @@ evaluating garment adaptation. Better proportions will likely need more than an 
 loss or conditioning that sees garment measurements, a VAE adapted to thin open surfaces, or multi-view input.
 
 \paragraph{Acknowledgements.} We thank the MagicGarment authors and Wuhan Textile University for the dataset.
-\todo{compute: Rutgers cluster acknowledgement wording}
+Experiments were run on the iLab computing cluster of the Department of Computer Science, Rutgers University.
 
 {\small
 \bibliographystyle{plain}
