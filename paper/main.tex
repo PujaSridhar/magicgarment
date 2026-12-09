@@ -280,7 +280,8 @@ and modestly improves its coarse shape. Its apparent large gain in proportions c
 blows up on halter and cut-out garments; measured against garment length, proportions are no more accurate than
 zero-shot, for all three training seeds. Paired, per-garment
 statistics and measurements that cannot divide by a strap are what expose this, and we recommend both for
-evaluating garment adaptation. \todo{one line on future work: unfreezing the VAE, multi-view input.}
+evaluating garment adaptation. Better proportions will likely need more than an adapter on the generator: a
+loss or conditioning that sees garment measurements, a VAE adapted to thin open surfaces, or multi-view input.
 
 \paragraph{Acknowledgements.} We thank the MagicGarment authors and Wuhan Textile University for the dataset.
 \todo{compute: Rutgers cluster acknowledgement wording}
