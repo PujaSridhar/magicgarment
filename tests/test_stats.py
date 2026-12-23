@@ -97,3 +97,22 @@ def test_length_curve_survives_a_strap_thin_reference():
     pred = profile(np.c_[x * 1.05, y, z], "top").measures   # 5% wider everywhere
     err = compare(pred, gt)
     assert err["width_curve_len_l1"] < 0.05
+
+
+def test_by_category_flags_a_type_with_one_outlier(tmp_path):
+    def run(name, ratio_vals, len_vals):
+        rows = [{"uid": f"g{i}", "category": "halter_dress" if i < 4 else "skirt",
+                 "measure/width_curve_l1": r, "measure/width_curve_len_l1": l}
+                for i, (r, l) in enumerate(zip(ratio_vals, len_vals))]
+        d = tmp_path / name
+        d.mkdir()
+        (d / "metrics.json").write_text(json.dumps({"summary": {}, "rows": rows}))
+        return str(d)
+    ratio = [0.1, 0.1, 0.1, 20.0, 0.1, 0.1, 0.1, 0.1]     # one strap-thin halter blows up the ratio
+    length = [0.03] * 8
+    dirs = [run("zs", ratio, length), run("s0", ratio, length), run("s1", [0.1] * 8, length)]
+    res = evaluate.measures_by_category(dirs)
+    assert res["ratio"]["halter_dress"]["baseline"]["max_over_median"] > 100
+    assert res["length"]["halter_dress"]["baseline"]["max_over_median"] == 1.0
+    assert res["ratio"]["halter_dress"]["seed_sd"] > 1 and res["length"]["skirt"]["seed_sd"] == 0.0
+    assert (tmp_path / "measures_by_category.md").exists()

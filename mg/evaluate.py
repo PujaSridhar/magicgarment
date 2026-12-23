@@ -5,6 +5,8 @@
     python -m mg.evaluate --compare results/zeroshot results/lora_main      # -> results/comparison.md
     python -m mg.evaluate --compare results/zeroshot results/lora_main --bootstrap   # + results/significance.md
     python -m mg.evaluate --seeds results/lora_main results/lora_main_s1 results/lora_main_s2   # -> results/seeds.md
+    python -m mg.evaluate --by-category results/zeroshot results/lora_main results/lora_main_s1 results/lora_main_s2
+        # -> results/measures_by_category.md: ratio vs length-normalised width error per garment type
 
 Per garment, both meshes go to the unit cube (longest side 1) and are scored twice:
   "raw":     no alignment; the fine-tuned model is trained in the ground-truth frame, so this is the strict number
@@ -182,6 +184,68 @@ def seed_table(dirs):
     log(f"done: {out}")
 
 
+def measures_by_category(dirs):
+    """Per garment type: the reference-width ratio error and the length-normalised width error, for the first run
+    (the baseline) and the mean of the others (seeds). For each measure: mean, median, max/median (how far one
+    garment sticks out), and the spread over seeds of the per-type mean. A measure that generalises across types
+    has a max/median near the other types' and a small seed spread in every type."""
+    from .stats import seed_spread
+    measures = (("ratio", "measure/width_curve_l1"), ("length", "measure/width_curve_len_l1"))
+    runs = [(Path(d).name, read_json(Path(d) / "metrics.json")["rows"]) for d in dirs]
+    base_name, base_rows = runs[0]
+    seeds = runs[1:]
+
+    def by_cat(rows, key):
+        out = defaultdict(list)
+        for r in rows:
+            v = r.get(key)
+            if v is not None and np.isfinite(v):
+                out[r["category"]].append(float(v))
+        return out
+
+    def stats(v):
+        v = np.asarray(v, float)
+        med = float(np.median(v))
+        return {"n": int(len(v)), "mean": float(v.mean()), "median": med,
+                "max_over_median": float(v.max() / med) if med > 0 else float("inf")}
+
+    result = {}
+    lines = ["# Width measures per garment type", "",
+             f"Baseline: {base_name}. Ours: mean over {', '.join(n for n, _ in seeds)}.",
+             "max/med = largest garment error over the type's median error (one garment dominating shows as a big "
+             "number). seed sd = spread of the type's mean error over the seed runs.", ""]
+    for label, key in measures:
+        base = by_cat(base_rows, key)
+        per_seed = [by_cat(rows, key) for _, rows in seeds]
+        cats = sorted(set(base) | set().union(*per_seed))
+        lines += [f"## {label} ({key})", "",
+                  f"| type | n | {base_name} mean | {base_name} max/med | ours mean | ours median | ours max/med | seed sd |",
+                  "|---" * 8 + "|"]
+        result[label] = {}
+        for c in cats:
+            b = stats(base[c]) if base.get(c) else None
+            ss = [stats(ps[c]) for ps in per_seed if ps.get(c)]
+            if ss:
+                m, sd = seed_spread([x["mean"] for x in ss]) if len(ss) > 1 else (ss[0]["mean"], 0.0)
+                med = float(np.mean([x["median"] for x in ss]))
+                mx = float(np.mean([x["max_over_median"] for x in ss]))
+            else:
+                m = sd = med = mx = float("nan")
+            result[label][c] = {"baseline": b, "ours_mean": m, "ours_median": med, "ours_max_over_median": mx,
+                                "seed_sd": sd}
+            f = lambda v: "" if v is None or not np.isfinite(v) else f"{v:.3f}"
+            g = lambda v: "" if v is None or not np.isfinite(v) else f"{v:.1f}"
+            lines.append(f"| {c} | {b['n'] if b else ''} | {f(b and b['mean'])} | {g(b and b['max_over_median'])} | "
+                         f"{f(m)} | {f(med)} | {g(mx)} | {f(sd)} |")
+        lines.append("")
+    root = Path(dirs[0]).parent
+    write_json(root / "measures_by_category.json", result)
+    (root / "measures_by_category.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    log(f"done: {root / 'measures_by_category.md'}")
+    return result
+
+
 def compare_runs(dirs):
     runs = [(Path(d).name, read_json(Path(d) / "metrics.json")["summary"]) for d in dirs]
     keys = ["aligned/cd_l1", "aligned/cd_l2", "aligned/fscore@0.01", "aligned/fscore@0.02", "aligned/fscore@0.05",
@@ -212,6 +276,8 @@ def main(argv=None):
     ap.add_argument("--bootstrap", action="store_true", help="with --compare: CIs and paired tests vs the first run")
     ap.add_argument("--n_boot", type=int, default=None)
     ap.add_argument("--seeds", nargs="+", help="runs that differ only in training seed: mean ± std")
+    ap.add_argument("--by-category", nargs="+", dest="by_category",
+                    help="baseline run first, then seed runs: width measures per garment type")
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--split", default="test")
     ap.add_argument("--limit", type=int, default=None)
@@ -219,6 +285,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.seeds:
         return seed_table(args.seeds)
+    if args.by_category:
+        return measures_by_category(args.by_category)
     if args.compare:
         compare_runs(args.compare)
         if args.bootstrap:

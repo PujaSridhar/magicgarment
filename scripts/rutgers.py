@@ -335,7 +335,8 @@ def _job_log(job_id: int) -> str:
 
 def cmd_logs(c: Cluster, args) -> None:
     job = int(args.job_id)
-    c.show(f'f=$({_job_log(job)}); if [ -n "$f" ]; then echo "== $f"; tail -n {int(args.lines)} "$f"; '
+    show = f'grep -n -e {shlex.quote(args.grep)} "$f"' if args.grep else f'tail -n {int(args.lines)} "$f"'
+    c.show(f'f=$({_job_log(job)}); if [ -n "$f" ]; then echo "== $f"; {show}; '
            f'else echo "no log yet for job {job} (still pending?)"; fi')
 
 
@@ -459,6 +460,7 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("logs")
     p.add_argument("job_id", type=int)
     p.add_argument("-n", "--lines", type=int, default=60)
+    p.add_argument("--grep", help="show only the lines of the whole log that match this text")
     p.set_defaults(fn=cmd_logs)
     p = sub.add_parser("wait", help="poll until the job ends, then show the log tail")
     p.add_argument("job_id", type=int)
