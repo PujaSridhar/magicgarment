@@ -152,9 +152,9 @@ timesteps on the 152 validation garments. Table~\ref{tab:train} lists every sett
 setting & value \\
 \midrule
 LoRA rank / $\alpha$ / dropout & 64 / 64 / 0 \\
-adapted layers & attention q, k, v, out (self and cross); \\
- & MLP of blocks without experts \\
-trainable parameters & \todo{from the training log} \\
+adapted layers & attention q, k, v, out (self and cross) in all 21 blocks; \\
+ & MLP of the 15 blocks without experts (198 layers) \\
+trainable parameters & 60.95M (1.8\% of the 3.3B generator) \\
 base weights & frozen, bf16 \\
 optimiser & AdamW, $\beta = (0.9, 0.99)$, weight decay 0.01 \\
 learning rate & $10^{-4}$, 200 warmup steps, cosine to $10^{-5}$ \\
